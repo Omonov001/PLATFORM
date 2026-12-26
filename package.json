@@ -1,0 +1,22 @@
+{
+  "name": "platform",
+  "version": "1.0.0",
+  "description": "PLATFORM Engine",
+  "main": "index.js",
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "tauri": "tauri",
+    "build": "node scripts/build.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@tauri-apps/api": "^2.12.4",
+    "chokidar": "^5.0.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.4"
+  }
+}

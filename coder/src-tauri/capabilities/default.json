@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default permissions for PLATFORM Coder",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:allow-open"]
+}

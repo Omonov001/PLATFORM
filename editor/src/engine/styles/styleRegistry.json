@@ -1,0 +1,289 @@
+{
+  "version": 1,
+  "categories": [
+    {
+      "id": "layout",
+      "label": "Layout",
+      "description": "Elementlarning joylashuvi va tartibi",
+      "properties": [
+        {
+          "key": "display",
+          "css": "display",
+          "label": "Display",
+          "description": "Element qanday ko‘rinishda joylashishini belgilaydi",
+          "type": "select",
+          "default": "block",
+          "options": [
+            "block",
+            "inline",
+            "inline-block",
+            "flex",
+            "grid",
+            "none"
+          ],
+          "keywords": ["layout", "block", "flex", "grid"]
+        },
+        {
+          "key": "flexDirection",
+          "css": "flex-direction",
+          "label": "Flex Direction",
+          "description": "Flex elementlarining yo‘nalishini belgilaydi",
+          "type": "select",
+          "default": "row",
+          "options": ["row", "row-reverse", "column", "column-reverse"],
+          "keywords": ["flex", "direction"]
+        },
+        {
+          "key": "justifyContent",
+          "css": "justify-content",
+          "label": "Justify Content",
+          "description": "Elementlarni asosiy o‘q bo‘ylab joylashtiradi",
+          "type": "select",
+          "default": "flex-start",
+          "options": [
+            "flex-start",
+            "center",
+            "flex-end",
+            "space-between",
+            "space-around",
+            "space-evenly"
+          ],
+          "keywords": ["flex", "alignment"]
+        },
+        {
+          "key": "alignItems",
+          "css": "align-items",
+          "label": "Align Items",
+          "description": "Elementlarni kesishuvchi o‘q bo‘ylab joylashtiradi",
+          "type": "select",
+          "default": "stretch",
+          "options": [
+            "stretch",
+            "flex-start",
+            "center",
+            "flex-end",
+            "baseline"
+          ],
+          "keywords": ["flex", "alignment"]
+        },
+        {
+          "key": "flexWrap",
+          "css": "flex-wrap",
+          "label": "Flex Wrap",
+          "description": "Elementlar keyingi qatorga o'tishini boshqaradi",
+          "type": "select",
+          "default": "nowrap",
+          "options": ["nowrap", "wrap", "wrap-reverse"],
+          "keywords": ["flex", "wrap"]
+        },
+        {
+          "key": "gap",
+          "css": "gap",
+          "label": "Gap",
+          "description": "Elementlar orasidagi masofa",
+          "type": "unit",
+          "default": "0px",
+          "keywords": ["spacing", "flex", "grid"]
+        }
+      ]
+    },
+    {
+      "id": "size",
+      "label": "Size",
+      "description": "Element o‘lchamlari",
+      "properties": [
+        {
+          "key": "minWidth",
+          "css": "min-width",
+          "label": "Min Width",
+          "description": "Minimal kenglik",
+          "type": "unit",
+          "default": "auto",
+          "keywords": ["width", "size"]
+        },
+        {
+          "key": "maxWidth",
+          "css": "max-width",
+          "label": "Max Width",
+          "description": "Maksimal kenglik",
+          "type": "unit",
+          "default": "none",
+          "keywords": ["width", "size"]
+        },
+        {
+          "key": "minHeight",
+          "css": "min-height",
+          "label": "Min Height",
+          "description": "Minimal balandlik",
+          "type": "unit",
+          "default": "auto",
+          "keywords": ["height", "size"]
+        },
+        {
+          "key": "maxHeight",
+          "css": "max-height",
+          "label": "Max Height",
+          "description": "Maksimal balandlik",
+          "type": "unit",
+          "default": "none",
+          "keywords": ["height", "size"]
+        }
+      ]
+    },
+    {
+      "id": "spacing",
+      "label": "Spacing",
+      "description": "Ichki va tashqi masofalar",
+      "properties": [
+        {
+          "key": "padding",
+          "css": "padding",
+          "label": "Padding",
+          "description": "Elementning ichki masofasi",
+          "type": "unit",
+          "default": "0px",
+          "keywords": ["spacing", "inner"]
+        },
+        {
+          "key": "margin",
+          "css": "margin",
+          "label": "Margin",
+          "description": "Elementning tashqi masofasi",
+          "type": "unit",
+          "default": "0px",
+          "keywords": ["spacing", "outer"]
+        }
+      ]
+    },
+    {
+      "id": "typography",
+      "label": "Typography",
+      "description": "Matn ko‘rinishi",
+      "properties": [
+        {
+          "key": "fontFamily",
+          "css": "font-family",
+          "label": "Font Family",
+          "description": "Matn shriftini belgilaydi",
+          "type": "text",
+          "default": "Arial, sans-serif",
+          "keywords": ["font", "text"]
+        },
+        {
+          "key": "letterSpacing",
+          "css": "letter-spacing",
+          "label": "Letter Spacing",
+          "description": "Harflar orasidagi masofa",
+          "type": "unit",
+          "default": "normal",
+          "keywords": ["font", "text"]
+        },
+        {
+          "key": "textDecoration",
+          "css": "text-decoration",
+          "label": "Text Decoration",
+          "description": "Matn bezagini belgilaydi",
+          "type": "select",
+          "default": "none",
+          "options": ["none", "underline", "overline", "line-through"],
+          "keywords": ["text", "decoration"]
+        },
+        {
+          "key": "textTransform",
+          "css": "text-transform",
+          "label": "Text Transform",
+          "description": "Matn harflarining registrini o‘zgartiradi",
+          "type": "select",
+          "default": "none",
+          "options": ["none", "uppercase", "lowercase", "capitalize"],
+          "keywords": ["text", "uppercase"]
+        }
+      ]
+    },
+    {
+      "id": "background",
+      "label": "Background",
+      "description": "Element foni",
+      "properties": [
+        {
+          "key": "backgroundImage",
+          "css": "background-image",
+          "label": "Background Image",
+          "description": "Element foniga rasm yoki gradient beradi",
+          "type": "text",
+          "default": "none",
+          "keywords": ["image", "gradient", "background"]
+        },
+        {
+          "key": "backgroundSize",
+          "css": "background-size",
+          "label": "Background Size",
+          "description": "Fon rasmining o‘lchamini belgilaydi",
+          "type": "select",
+          "default": "auto",
+          "options": ["auto", "cover", "contain"],
+          "keywords": ["background", "image"]
+        },
+        {
+          "key": "backgroundPosition",
+          "css": "background-position",
+          "label": "Background Position",
+          "description": "Fon rasmining joylashuvini belgilaydi",
+          "type": "text",
+          "default": "center",
+          "keywords": ["background", "image"]
+        }
+      ]
+    },
+    {
+      "id": "effects",
+      "label": "Effects",
+      "description": "Vizual effektlar",
+      "properties": [
+        {
+          "key": "filter",
+          "css": "filter",
+          "label": "Filter",
+          "description": "Blur, brightness va boshqa vizual filtrlar",
+          "type": "text",
+          "default": "none",
+          "keywords": ["blur", "brightness", "effects"]
+        },
+        {
+          "key": "cursor",
+          "css": "cursor",
+          "label": "Cursor",
+          "description": "Element ustidagi sichqoncha ko‘rinishi",
+          "type": "select",
+          "default": "auto",
+          "options": [
+            "auto",
+            "default",
+            "pointer",
+            "grab",
+            "not-allowed",
+            "crosshair",
+            "text"
+          ],
+          "keywords": ["mouse", "pointer"]
+        },
+        {
+          "key": "overflow",
+          "css": "overflow",
+          "label": "Overflow",
+          "description": "Element chegarasidan tashqaridagi kontentni boshqaradi",
+          "type": "select",
+          "default": "visible",
+          "options": ["visible", "hidden", "scroll", "auto"],
+          "keywords": ["scroll", "content"]
+        }
+      ]
+    }
+  ],
+  "rules": {
+    "states": [],
+    "mediaQueries": [],
+    "keyframes": [],
+    "animations": []
+  }
+}
