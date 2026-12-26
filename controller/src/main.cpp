@@ -366,6 +366,61 @@ void handleClient(SOCKET client)
 }
 
 // =====================================
+// THREADS
+// =====================================
+
+// Bir vaqtda ishlaydigan ulanishlar soni
+const LONG MAX_CLIENTS = 64;
+const DWORD CLIENT_TIMEOUT_MS = 5000;
+HANDLE clientSlots = nullptr;
+
+DWORD WINAPI clientThread(LPVOID parameter)
+{
+    SOCKET client = static_cast<SOCKET>(reinterpret_cast<UINT_PTR>(parameter));
+
+    try
+    {
+        handleClient(client);
+    }
+    catch (...)
+    {
+        std::cerr << "Client thread error!" << std::endl;
+    }
+
+    closesocket(client);
+    ReleaseSemaphore(clientSlots, 1, nullptr);
+    return 0;
+}
+
+void serveInThread(SOCKET client)
+{
+    // Jim turib olgan ulanish serverni band qilib qo'ymasin
+    DWORD timeout = CLIENT_TIMEOUT_MS;
+    const char *value = reinterpret_cast<const char *>(&timeout);
+    setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, value, sizeof(timeout));
+    setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, value, sizeof(timeout));
+
+    WaitForSingleObject(clientSlots, INFINITE);
+
+    HANDLE thread = CreateThread(
+        nullptr,
+        0,
+        clientThread,
+        reinterpret_cast<LPVOID>(static_cast<UINT_PTR>(client)),
+        0,
+        nullptr);
+
+    if (!thread)
+    {
+        closesocket(client);
+        ReleaseSemaphore(clientSlots, 1, nullptr);
+        return;
+    }
+
+    CloseHandle(thread);
+}
+
+// =====================================
 // MAIN
 // =====================================
 
@@ -420,6 +475,15 @@ int main()
         return 1;
     }
 
+    clientSlots = CreateSemaphoreA(nullptr, MAX_CLIENTS, MAX_CLIENTS, nullptr);
+
+    if (!clientSlots)
+    {
+        closesocket(serverSocket);
+        WSACleanup();
+        return 1;
+    }
+
     std::cout << "\n====================================\n";
     std::cout << "       MY-PLATFORM CONTROLLER 2.0\n";
     std::cout << "====================================\n";
@@ -439,9 +503,7 @@ int main()
         if (client == INVALID_SOCKET)
             continue;
 
-        handleClient(client);
-
-        closesocket(client);
+        serveInThread(client);
     }
 
     closesocket(serverSocket);

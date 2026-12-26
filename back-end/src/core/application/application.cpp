@@ -1,6 +1,7 @@
 #include "application.h"
 #include <filesystem>
 #include <fstream>
+#include "../../include/name.h"
 
 namespace fs = std::filesystem;
 
@@ -10,11 +11,17 @@ namespace PLATFORM
         const std::string& path,
         const std::string& name)
     {
+        if (!isValidName(name))
+            return false;
+
         try
         {
             fs::path root = fs::path(path) / name;
 
-            if (fs::exists(root))
+            fs::create_directories(fs::path(path));
+
+            // Papka bor bo'lsa false qaytaradi (ikki so'rov bir vaqtda kelsa ham)
+            if (!fs::create_directory(root))
                 return false;
 
             fs::create_directories(root / "src");
