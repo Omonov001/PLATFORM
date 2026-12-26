@@ -209,6 +209,11 @@ fn collect_files(
 }
 
 #[tauri::command]
+fn get_launch_args() -> Vec<String> {
+    std::env::args().skip(1).collect()
+}
+
+#[tauri::command]
 fn list_project_files(root: String) -> Result<Vec<ProjectFile>, String> {
     let root = get_project_root(&root)?;
     let mut files = Vec::new();
@@ -372,6 +377,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            get_launch_args,
             list_project_files,
             read_project_file,
             write_project_file,

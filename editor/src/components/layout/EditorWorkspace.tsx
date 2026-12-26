@@ -2,9 +2,12 @@ import type { UIElement } from "../../engine/ui/types";
 
 import CanvasViewport from "../ui/CanvasViewport";
 import UIRenderer from "../ui/UIRenderer";
+import PlayFrame from "../scripts/PlayFrame";
 
 type Props = {
   elements: UIElement[];
+  allElements: UIElement[];
+  activeSceneId: string | null;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
 
@@ -20,6 +23,8 @@ type Props = {
 
 export default function EditorWorkspace({
   elements,
+  allElements,
+  activeSceneId,
   selectedId,
   onSelect,
   projectName,
@@ -104,6 +109,12 @@ export default function EditorWorkspace({
                 minHeight: 0,
               }}
             >
+              {isPlaying ? (
+                <PlayFrame
+                  elements={allElements}
+                  startSceneId={activeSceneId}
+                />
+              ) : (
               <CanvasViewport
                 projectName={projectName}
                 canUndo={canUndo}
@@ -119,6 +130,7 @@ export default function EditorWorkspace({
                   isPlaying={isPlaying}
                 />
               </CanvasViewport>
+              )}
             </div>
           </div>
         </div>

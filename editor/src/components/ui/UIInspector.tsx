@@ -1,4 +1,5 @@
 import type { UIElement } from "../../engine/ui/types";
+import ScriptsSection from "../scripts/ScriptsSection";
 
 type UIInspectorProps = {
   element: UIElement | null;
@@ -266,6 +267,12 @@ export default function UIInspector({
           </button>
         </div>
       )}
+
+      <ScriptsSection
+        key={currentElement.id}
+        scripts={currentElement.scripts ?? []}
+        onChange={(scripts) => updateElement({ scripts })}
+      />
     </aside>
   );
 }

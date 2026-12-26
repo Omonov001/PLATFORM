@@ -116,6 +116,11 @@ function main() {
     throw new Error("Editor executable not found!");
   }
 
+  // PLATFORM Coder (launcher uni coder.exe nomi bilan qo'shib oladi)
+  console.log("\nBuilding PLATFORM Coder...");
+
+  run("npm", ["run", "tauri", "--", "build", "--no-bundle"], path.join(ROOT, "coder"));
+
   // 4. Main PLATFORM Launcher
   console.log("\nBuilding PLATFORM Launcher...");
 

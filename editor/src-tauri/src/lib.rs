@@ -336,6 +336,80 @@ fn list_assets(
     Ok(assets)
 }
 
+// Script faqat Assets ichidagi .ts yoki .js fayl bo'lishi mumkin
+fn script_path(
+    state: &State<'_, ProjectState>,
+    name: &str,
+) -> Result<PathBuf, String> {
+    let lower = name.to_lowercase();
+    let bad_char = |c: char| c.is_control() || "<>:\"/\\|?*".contains(c);
+
+    if name.starts_with('.')
+        || name.chars().any(bad_char)
+        || !(lower.ends_with(".ts") || lower.ends_with(".js"))
+    {
+        return Err(format!("Invalid script name: {}", name));
+    }
+
+    Ok(get_active_project(state)?.join("Assets").join(name))
+}
+
+#[tauri::command]
+fn create_script(
+    name: String,
+    content: String,
+    state: State<'_, ProjectState>,
+) -> Result<(), String> {
+    let path = script_path(&state, &name)?;
+
+    // create_new: mavjud fayl ustidan yozib yubormaydi
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(|e| format!("Failed to create {}: {}", name, e))?;
+
+    std::io::Write::write_all(&mut file, content.as_bytes())
+        .map_err(|e| format!("Failed to write {}: {}", name, e))
+}
+
+#[tauri::command]
+fn read_script(
+    name: String,
+    state: State<'_, ProjectState>,
+) -> Result<String, String> {
+    fs::read_to_string(script_path(&state, &name)?)
+        .map_err(|e| format!("Failed to read {}: {}", name, e))
+}
+
+/// Scriptni PLATFORM Coder'da ochadi.
+#[tauri::command]
+fn open_in_coder(
+    name: String,
+    state: State<'_, ProjectState>,
+) -> Result<(), String> {
+    let script = script_path(&state, &name)?;
+    let assets = script.parent().ok_or("Assets folder not found")?;
+
+    let current = std::env::current_exe().map_err(|e| e.to_string())?;
+
+    // Launcher ichida coder.exe editor.exe yonida turadi
+    let mut coder = current.with_file_name("coder.exe");
+
+    if !coder.exists() {
+        coder = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../coder/src-tauri/target/release/app.exe");
+    }
+
+    Command::new(&coder)
+        .arg(assets)
+        .arg(&name)
+        .spawn()
+        .map_err(|e| format!("Coder ochilmadi ({}): {}", coder.display(), e))?;
+
+    Ok(())
+}
+
 #[tauri::command]
 fn save_ui_scene(
     data: String,
@@ -554,6 +628,9 @@ pub fn run() {
             open_project,
             import_assets,
             list_assets,
+            create_script,
+            read_script,
+            open_in_coder,
             save_ui_scene,
             load_ui_scene,
             prepare_build

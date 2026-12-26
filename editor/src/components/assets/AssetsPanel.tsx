@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+
+import {
+  ASSETS_CHANGED,
+  createScript,
+  editScript,
+  isScript,
+} from "../../engine/scripts/scriptFiles";
 
 import { type AssetInfo, formatFileSize, getAssetIcon } from "./assets.types";
 
@@ -91,6 +99,37 @@ export default function AssetsPanel({
     };
   }, [projectPath]);
 
+  // Yangi script yaratilganda yoki fayl tashlanganda
+  useEffect(() => {
+    const refresh = () => void refreshAssets();
+    window.addEventListener(ASSETS_CHANGED, refresh);
+    return () => window.removeEventListener(ASSETS_CHANGED, refresh);
+  }, [refreshAssets]);
+
+  // Kompyuterdan oynaga sudrab tashlangan fayllarni import qilish
+  useEffect(() => {
+    if (disabled || !projectPath) return;
+
+    const unlisten = getCurrentWebview().onDragDropEvent(async (event) => {
+      if (event.payload.type !== "drop" || event.payload.paths.length === 0) {
+        return;
+      }
+
+      try {
+        setAssetsError("");
+        await invoke("import_assets", { paths: event.payload.paths });
+      } catch (error) {
+        setAssetsError(`Import failed: ${String(error)}`);
+      } finally {
+        window.dispatchEvent(new Event(ASSETS_CHANGED));
+      }
+    });
+
+    return () => {
+      void unlisten.then((stop) => stop());
+    };
+  }, [projectPath, disabled]);
+
   // Resize boshlanishi
   function handleResizeStart(event: React.PointerEvent<HTMLDivElement>) {
     event.preventDefault();
@@ -157,7 +196,7 @@ export default function AssetsPanel({
         paths,
       });
 
-      await refreshAssets();
+      window.dispatchEvent(new Event(ASSETS_CHANGED));
     } catch (error) {
       console.error("Failed to import assets:", error);
 
@@ -286,6 +325,26 @@ export default function AssetsPanel({
             {assetsLoading ? "Refreshing..." : "↻ Refresh"}
           </button>
 
+          {(["ts", "js"] as const).map((extension) => (
+            <button
+              key={extension}
+              type="button"
+              onClick={() => createScript({ extension })}
+              disabled={disabled || !projectPath}
+              style={{
+                padding: "6px 11px",
+                border: "1px solid #35445a",
+                borderRadius: "5px",
+                background: "#1e293b",
+                color: "#cbd5e1",
+                fontSize: "11px",
+                cursor: "pointer",
+              }}
+            >
+              + .{extension}
+            </button>
+          ))}
+
           <button
             type="button"
             onClick={() => void importAssets()}
@@ -384,6 +443,7 @@ export default function AssetsPanel({
           assets.map((asset) => (
             <div
               key={asset.path}
+              onDoubleClick={() => isScript(asset.name) && editScript(asset.name)}
               title={`${asset.path}\n${formatFileSize(asset.size)}`}
               style={{
                 display: "flex",

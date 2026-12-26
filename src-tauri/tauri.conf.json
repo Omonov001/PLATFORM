@@ -29,7 +29,8 @@
     "resources": {
       "../back-end/backend.exe": "backend/backend.exe",
       "../controller/controller.exe": "controller/controller.exe",
-      "../editor/src-tauri/target/release/editor.exe": "editor.exe"
+      "../editor/src-tauri/target/release/editor.exe": "editor.exe",
+      "../coder/src-tauri/target/release/app.exe": "coder.exe"
     },
     "icon": [
       "icons/32x32.png",

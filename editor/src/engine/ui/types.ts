@@ -66,6 +66,9 @@ export type UIElement = {
 
   targetSceneId?: string | null;
 
+  /** Assets ichidagi script fayllar nomi (.ts / .js). */
+  scripts?: string[];
+
   styles: UIElementStyles;
 
   /**

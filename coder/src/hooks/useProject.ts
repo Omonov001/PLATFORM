@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -9,7 +9,7 @@ import type {
   ProjectInfo,
 } from "../types/project";
 
-import { getLanguage, isTextFile } from "../utils/fileTypes";
+import { isTextFile } from "../utils/fileTypes";
 
 export type ProjectDialog = {
   type: "alert" | "confirm";
@@ -463,6 +463,37 @@ export function useProject() {
     },
     [openFiles, activeFileId, showDialog],
   );
+
+  // Editor'dan ochilganda: coder.exe <papka> <fayl>
+  const [launchFile, setLaunchFile] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function openFromArguments() {
+      try {
+        const [root, file] = await invoke<string[]>("get_launch_args");
+        if (!root) return;
+
+        await refreshFiles(root);
+
+        const name =
+          root.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "Project";
+
+        setProject({ name, root });
+        setLaunchFile(file ?? null);
+      } catch (error) {
+        await showError("Cannot Open Project", error);
+      }
+    }
+
+    void openFromArguments();
+  }, [refreshFiles, showError]);
+
+  useEffect(() => {
+    if (!launchFile || !project || files.length === 0) return;
+
+    setLaunchFile(null);
+    void openFile(launchFile);
+  }, [launchFile, project, files, openFile]);
 
   return {
     project,

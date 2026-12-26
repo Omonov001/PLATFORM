@@ -1,6 +1,7 @@
 import type { UIElement } from "../ui/types";
 import { getAllStyleProperties } from "../styles/styleManager";
 import { compileAllStyleRules } from "../styles/styleCompiler";
+import { compileScripts } from "../scripts/compileScripts";
 
 export type CompiledUI = {
   html: string;
@@ -138,6 +139,7 @@ function compileElement(
 
   const elementAttributes = `
     data-platform-element="${elementId}"
+    data-platform-name="${name}"
     style="${style}"
   `;
 
@@ -173,6 +175,7 @@ function compileElement(
   href="#"
   data-platform-link="${targetSceneId}"
   data-platform-element="${elementId}"
+  data-platform-name="${name}"
   style="${style}; text-decoration: underline;"
 >
   ${text || "Link"}
@@ -199,12 +202,13 @@ function compileScene(
 <div
   class="platform-scene"
   data-platform-scene="${escapeHTML(scene.id)}"
+  data-platform-name="${escapeHTML(scene.name)}"
 >
   ${children}
 </div>`;
 }
 
-function compileSceneNavigation(): string {
+function compileSceneNavigation(startSceneId?: string | null): string {
   return `
 <script>
 (function () {
@@ -228,10 +232,11 @@ function compileSceneNavigation(): string {
     });
   }
 
+  window.__platformShowScene = showScene;
+
   if (scenes.length > 0) {
-    showScene(
-      scenes[0].getAttribute("data-platform-scene")
-    );
+    showScene(scenes[0].getAttribute("data-platform-scene"));
+    showScene(${JSON.stringify(startSceneId ?? "")});
   }
 
   document.addEventListener("click", function (event) {
@@ -252,7 +257,11 @@ function compileSceneNavigation(): string {
 `;
 }
 
-export function compileUI(elements: UIElement[]): CompiledUI {
+export function compileUI(
+  elements: UIElement[],
+  scriptSources: Record<string, string> = {},
+  startSceneId?: string | null,
+): CompiledUI {
   const elementsMap = new Map(elements.map((element) => [element.id, element]));
 
   const scenes = elements.filter(
@@ -323,7 +332,8 @@ ${advancedCSS}
 <body>
 ${body}
 
-${scenes.length > 0 ? compileSceneNavigation() : ""}
+${scenes.length > 0 ? compileSceneNavigation(startSceneId) : ""}
+${compileScripts(elements, scriptSources)}
 </body>
 </html>`;
 

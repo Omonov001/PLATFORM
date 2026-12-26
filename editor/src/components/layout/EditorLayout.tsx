@@ -15,6 +15,8 @@ import ProjectPicker from "../project/ProjectPicker";
 import AssetsPanel from "../assets/AssetsPanel";
 
 import EditorWorkspace from "./EditorWorkspace";
+import NewScriptDialog from "../scripts/NewScriptDialog";
+import { loadScriptSources } from "../../engine/scripts/scriptFiles";
 
 import "./UIBuilder.css";
 import ElementToolbar from "../../engine/ui/ElementToolbar";
@@ -240,7 +242,8 @@ export default function EditorLayout({
       addLog("Project saved successfully.");
       addLog("Compiling visual interface...");
 
-      const { html, css } = compileUI(ui.elements);
+      const scripts = await loadScriptSources(ui.elements);
+      const { html, css } = compileUI(ui.elements, scripts);
 
       addLog("HTML and CSS generated.");
       addLog("Starting application build...");
@@ -537,6 +540,8 @@ export default function EditorLayout({
 
           <EditorWorkspace
             elements={activeSceneElements}
+            allElements={ui.elements}
+            activeSceneId={activeSceneId}
             selectedId={selectedId}
             onSelect={setSelectedId}
             projectName={projectName}
@@ -611,6 +616,8 @@ export default function EditorLayout({
       {/* ASSETS COMPONENT */}
 
       <AssetsPanel projectPath={projectPath} disabled={isBuilding} />
+
+      <NewScriptDialog />
 
       {/* PROJECT PICKER */}
 
