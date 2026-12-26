@@ -116,7 +116,7 @@ function buildExecutable(config, outputPath) {
       "-o",
       outputPath,
 
-      "-lws2_32",
+      "-static", "-lws2_32",
     ];
 
     console.log(`\n[${config.name}] Compiling ${files.length} C++ files...`);
