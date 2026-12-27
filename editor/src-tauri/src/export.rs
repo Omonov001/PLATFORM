@@ -116,6 +116,22 @@ fn find_player(target: &str) -> Result<PathBuf, String> {
         .ok_or_else(|| "Player topilmadi. Avval `npm run build` qiling.".to_string())
 }
 
+fn set_exe_icon(executable: &Path, picture: &Path) -> Result<(), String> {
+    let fail = |e: &dyn std::fmt::Display| format!("Icon .exe ga yozilmadi: {}", e);
+
+    let mut image = editpe::Image::parse_file(executable).map_err(|e| fail(&e))?;
+    let mut resources = image.resource_directory().cloned().unwrap_or_default();
+
+    // Avval player'ning standart (Tauri) ikonkasi olib tashlanadi
+    resources.remove_main_icon().map_err(|e| fail(&e))?;
+    resources
+        .set_main_icon_file(&picture.to_string_lossy())
+        .map_err(|e| fail(&e))?;
+
+    image.set_resource_directory(resources).map_err(|e| fail(&e))?;
+    image.write_file(executable).map_err(|e| fail(&e))
+}
+
 #[tauri::command]
 pub async fn export_build(
     options: BuildOptions,
@@ -207,6 +223,11 @@ pub async fn export_build(
 
         fs::copy(find_player(&options.target)?, &executable)
             .map_err(|e| format!("Player ko'chmadi (ilova ochiq emasmi?): {}", e))?;
+
+        // Tanlangan rasm .exe ichiga yoziladi: fayl, yorliq va taskbar ikonkasi
+        if options.target == "windows" && !options.icon.is_empty() {
+            set_exe_icon(&executable, &assets.join(&options.icon))?;
+        }
 
         if options.target == "linux" {
             // Windows'da "ishga tushirish huquqi" saqlanmaydi

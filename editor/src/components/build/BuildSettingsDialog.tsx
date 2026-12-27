@@ -192,7 +192,7 @@ export default function BuildSettingsDialog({
         </label>
 
         <label style={field}>
-          Icon (Assets'dagi .png, oyna ikonkasi)
+          Icon (Assets'dagi .png, kvadrat rasm)
           <select
             value={current.icon}
             onChange={(event) => update({ icon: event.target.value })}
