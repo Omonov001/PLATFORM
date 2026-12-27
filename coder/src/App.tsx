@@ -21,6 +21,9 @@ function App() {
     activeFileId,
     isSaving,
 
+    dialog,
+    resolveDialog,
+
     openProject,
     openFile,
     updateContent,
@@ -61,6 +64,42 @@ function App() {
 
   return (
     <div className="coder">
+      {dialog && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1000,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: "#000a",
+          }}
+        >
+          <div
+            style={{
+              width: 360,
+              padding: 18,
+              background: "#1e1e1e",
+              border: "1px solid #444",
+              borderRadius: 8,
+              color: "#eee",
+            }}
+          >
+            <strong>{dialog.title}</strong>
+            <p>{dialog.message}</p>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              {dialog.type === "confirm" && (
+                <button onClick={() => resolveDialog(false)}>Bekor</button>
+              )}
+              <button autoFocus onClick={() => resolveDialog(true)}>
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <TitleBar
         projectName={project?.name ?? "No Project Open"}
         activeFilePath={activeFile?.path}

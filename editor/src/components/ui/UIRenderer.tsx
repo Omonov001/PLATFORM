@@ -5,6 +5,7 @@ import type { UIElement } from "../../engine/ui/types";
 
 import { getAllStyleProperties } from "../../engine/styles/styleManager";
 import { compileAllStyleRules } from "../../engine/styles/styleCompiler";
+import { resolveSrc, useAssetUrls } from "../../engine/assets/assetUrls";
 
 type UIRendererProps = {
   elements: UIElement[];
@@ -59,6 +60,8 @@ export default function UIRenderer({
     () => new Map(elements.map((element) => [element.id, element])),
     [elements],
   );
+
+  const assetUrls = useAssetUrls();
 
   const styleProperties = useMemo(() => getAllStyleProperties(), []);
 
@@ -205,7 +208,7 @@ export default function UIRenderer({
         <img
           key={element.id}
           {...commonProps}
-          src={element.src}
+          src={resolveSrc(element.src, assetUrls)}
           alt={element.text || "Image"}
           draggable={false}
         />

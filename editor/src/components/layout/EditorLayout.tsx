@@ -6,8 +6,6 @@ import { useUI } from "../../engine/ui/useUI";
 import type { UIElement, UIElementType } from "../../engine/ui/types";
 import type { Project } from "../../engine/scene/type";
 
-import { compileUI } from "../../engine/build/compileUI";
-
 import UIHierarchy from "../ui/UIHierarchy";
 import UIInspector from "../ui/UIInspector";
 import StyleEditor from "../ui/StyleEditor";
@@ -17,6 +15,12 @@ import AssetsPanel from "../assets/AssetsPanel";
 import EditorWorkspace from "./EditorWorkspace";
 import NewScriptDialog from "../scripts/NewScriptDialog";
 import { loadScriptSources } from "../../engine/scripts/scriptFiles";
+import BuildSettingsDialog from "../build/BuildSettingsDialog";
+import TemplatesMenu from "../build/TemplatesMenu";
+import {
+  exportBuild,
+  type BuildSettings,
+} from "../../engine/build/buildSettings";
 
 import "./UIBuilder.css";
 import ElementToolbar from "../../engine/ui/ElementToolbar";
@@ -57,6 +61,7 @@ export default function EditorLayout({
   const [buildStatus, setBuildStatus] = useState<BuildStatus>(null);
   const [buildLogs, setBuildLogs] = useState<string[]>([]);
   const [buildPath, setBuildPath] = useState("");
+  const [buildSettingsOpen, setBuildSettingsOpen] = useState(false);
 
   const [rightPanelTab, setRightPanelTab] =
     useState<RightPanelTab>("inspector");
@@ -210,7 +215,7 @@ export default function EditorLayout({
   }
 
   // Build
-  async function buildProject() {
+  async function buildProject(settings: BuildSettings, run: boolean) {
     if (isBuilding) return;
 
     setIsBuilding(true);
@@ -240,21 +245,25 @@ export default function EditorLayout({
       });
 
       addLog("Project saved successfully.");
-      addLog("Compiling visual interface...");
+      addLog(`Building for ${settings.target}...`);
 
       const scripts = await loadScriptSources(ui.elements);
-      const { html, css } = compileUI(ui.elements, scripts);
-
-      addLog("HTML and CSS generated.");
-      addLog("Starting application build...");
-
-      const result = await invoke<string>("prepare_build", {
-        html,
-        css,
-      });
+      const result = await exportBuild(settings, ui.elements, scripts);
 
       setBuildPath(result);
       setBuildStatus("success");
+
+      // Yorliq chiqmasa ham build muvaffaqiyatli hisoblanadi
+      if (settings.shortcut && settings.target === "windows") {
+        try {
+          await invoke("create_shortcut", { path: result, name: settings.name });
+          addLog("Desktop'ga yorliq qo'yildi.");
+        } catch (error) {
+          addLog(`Yorliq yaratilmadi: ${String(error)}`);
+        }
+      }
+
+      if (run) await invoke("run_build", { path: result });
 
       addLog("Application generated successfully!");
       addLog(`Output: ${result}`);
@@ -486,11 +495,11 @@ export default function EditorLayout({
               <button
                 onClick={() => {
                   setFileMenuOpen(false);
-                  void buildProject();
+                  setBuildSettingsOpen(true);
                 }}
                 disabled={isBuilding}
               >
-                {isBuilding ? "Building..." : "Build"}
+                {isBuilding ? "Building..." : "Build Settings..."}
               </button>
             </div>
           )}
@@ -504,6 +513,16 @@ export default function EditorLayout({
         </button>
 
         <span className="save-status">{saveMessage}</span>
+
+        <TemplatesMenu
+          disabled={isBuilding || isPlaying}
+          onAdd={(added) => {
+            ui.appendElements(added);
+            setActiveSceneId(added[0].id);
+            setSelectedId(null);
+            setSaveMessage("");
+          }}
+        />
 
         <button disabled={isBuilding}>Edit</button>
         <button disabled={isBuilding}>View</button>
@@ -618,6 +637,18 @@ export default function EditorLayout({
       <AssetsPanel projectPath={projectPath} disabled={isBuilding} />
 
       <NewScriptDialog />
+
+      {buildSettingsOpen && (
+        <BuildSettingsDialog
+          projectName={projectName}
+          scenes={scenes}
+          onClose={() => setBuildSettingsOpen(false)}
+          onBuild={(settings, run) => {
+            setBuildSettingsOpen(false);
+            void buildProject(settings, run);
+          }}
+        />
+      )}
 
       {/* PROJECT PICKER */}
 

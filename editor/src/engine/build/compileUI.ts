@@ -2,6 +2,7 @@ import type { UIElement } from "../ui/types";
 import { getAllStyleProperties } from "../styles/styleManager";
 import { compileAllStyleRules } from "../styles/styleCompiler";
 import { compileScripts } from "../scripts/compileScripts";
+import { resolveSrc } from "../assets/assetUrls";
 
 export type CompiledUI = {
   html: string;
@@ -124,6 +125,7 @@ function compileElement(
   element: UIElement,
   elementsMap: Map<string, UIElement>,
   visited: Set<string>,
+  assets?: Record<string, string>,
 ): string {
   if (visited.has(element.id)) return "";
 
@@ -144,7 +146,7 @@ function compileElement(
   `;
 
   if (tag === "img") {
-    const src = escapeHTML(element.src || "");
+    const src = escapeHTML(resolveSrc(element.src || "", assets));
     const alt = escapeHTML(element.text || name);
 
     return `<img
@@ -164,7 +166,7 @@ function compileElement(
   const children = (element.children ?? [])
     .map((childId) => elementsMap.get(childId))
     .filter((child): child is UIElement => Boolean(child))
-    .map((child) => compileElement(child, elementsMap, visited))
+    .map((child) => compileElement(child, elementsMap, visited, assets))
     .join("\n");
 
   if (tag === "link") {
@@ -191,11 +193,12 @@ function compileElement(
 function compileScene(
   scene: UIElement,
   elementsMap: Map<string, UIElement>,
+  assets?: Record<string, string>,
 ): string {
   const children = (scene.children ?? [])
     .map((childId) => elementsMap.get(childId))
     .filter((child): child is UIElement => Boolean(child))
-    .map((child) => compileElement(child, elementsMap, new Set<string>()))
+    .map((child) => compileElement(child, elementsMap, new Set<string>(), assets))
     .join("\n");
 
   return `
@@ -261,6 +264,7 @@ export function compileUI(
   elements: UIElement[],
   scriptSources: Record<string, string> = {},
   startSceneId?: string | null,
+  assets?: Record<string, string>,
 ): CompiledUI {
   const elementsMap = new Map(elements.map((element) => [element.id, element]));
 
@@ -271,14 +275,14 @@ export function compileUI(
   let body: string;
 
   if (scenes.length > 0) {
-    body = scenes.map((scene) => compileScene(scene, elementsMap)).join("\n");
+    body = scenes.map((scene) => compileScene(scene, elementsMap, assets)).join("\n");
   } else {
     const visited = new Set<string>();
 
     const roots = elements.filter((element) => element.parentId === null);
 
     body = roots
-      .map((element) => compileElement(element, elementsMap, visited))
+      .map((element) => compileElement(element, elementsMap, visited, assets))
       .join("\n");
   }
 
@@ -333,7 +337,7 @@ ${advancedCSS}
 ${body}
 
 ${scenes.length > 0 ? compileSceneNavigation(startSceneId) : ""}
-${compileScripts(elements, scriptSources)}
+${compileScripts(elements, scriptSources, assets)}
 </body>
 </html>`;
 

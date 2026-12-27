@@ -121,6 +121,11 @@ function main() {
 
   run("npm", ["run", "tauri", "--", "build", "--no-bundle"], path.join(ROOT, "coder"));
 
+  // Tayyor player: foydalanuvchi ilovalari shundan nusxalanadi
+  console.log("\nBuilding PLATFORM Player...");
+
+  run("cargo", ["build", "--release"], path.join(ROOT, "editor", "player"));
+
   // 4. Main PLATFORM Launcher
   console.log("\nBuilding PLATFORM Launcher...");
 

@@ -1,13 +1,11 @@
 
 use std::fs;
-use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::Mutex;
-use std::thread;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{Manager, State};
 
 struct ProjectState(Mutex<Option<PathBuf>>);
 
@@ -29,10 +27,6 @@ struct AssetInfo {
     size: u64,
 }
 
-fn emit_build_log(app: &AppHandle, message: impl Into<String>) {
-    let _ = app.emit("build-log", message.into());
-}
-
 fn get_active_project(
     state: &State<'_, ProjectState>,
 ) -> Result<PathBuf, String> {
@@ -44,29 +38,6 @@ fn get_active_project(
     project
         .clone()
         .ok_or_else(|| "No project is currently open".to_string())
-}
-
-fn copy_directory(source: &Path, destination: &Path) -> Result<(), String> {
-    fs::create_dir_all(destination)
-        .map_err(|e| format!("Failed to create directory: {}", e))?;
-
-    let entries = fs::read_dir(source)
-        .map_err(|e| format!("Failed to read template: {}", e))?;
-
-    for entry in entries {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let source_path = entry.path();
-        let destination_path = destination.join(entry.file_name());
-
-        if source_path.is_dir() {
-            copy_directory(&source_path, &destination_path)?;
-        } else {
-            fs::copy(&source_path, &destination_path)
-                .map_err(|e| format!("Failed to copy file: {}", e))?;
-        }
-    }
-
-    Ok(())
 }
 
 fn get_asset_type(extension: &str) -> &'static str {
@@ -445,168 +416,7 @@ fn load_ui_scene(
     }
 }
 
-#[tauri::command]
-async fn prepare_build(
-    app: AppHandle,
-    html: String,
-    css: String,
-    state: State<'_, ProjectState>,
-) -> Result<String, String> {
-    let project_path = get_active_project(&state)?;
-
-    if !project_path.exists() || !project_path.is_dir() {
-        return Err("Active project folder does not exist".into());
-    }
-
-    tauri::async_runtime::spawn_blocking(move || {
-        emit_build_log(&app, "Preparing PLATFORM build...");
-
-        let editor_directory = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .ok_or("Could not locate Editor directory")?
-            .to_path_buf();
-
-        let template_path = editor_directory.join("runtime-template");
-
-        if !template_path.exists() {
-            return Err(format!(
-                "Runtime template not found: {}",
-                template_path.display()
-            ));
-        }
-
-        let build_path = project_path.join("build");
-        let runtime_path = build_path.join("runtime");
-
-        emit_build_log(&app, "Preparing build directory...");
-
-        fs::create_dir_all(&build_path)
-            .map_err(|e| format!("Failed to create build folder: {}", e))?;
-
-        if runtime_path.exists() {
-            emit_build_log(&app, "Cleaning previous build...");
-
-            fs::remove_dir_all(&runtime_path)
-                .map_err(|e| format!("Failed to clean old runtime: {}", e))?;
-        }
-
-        emit_build_log(&app, "Copying runtime template...");
-
-        copy_directory(&template_path, &runtime_path)?;
-
-        let dist_path = runtime_path.join("dist");
-
-        fs::create_dir_all(&dist_path)
-            .map_err(|e| format!("Failed to create dist folder: {}", e))?;
-
-        emit_build_log(&app, "Generating application HTML...");
-
-        fs::write(dist_path.join("index.html"), html)
-            .map_err(|e| format!("Failed to write HTML: {}", e))?;
-
-        fs::write(dist_path.join("style.css"), css)
-            .map_err(|e| format!("Failed to write CSS: {}", e))?;
-
-        let tauri_directory = runtime_path.join("src-tauri");
-
-        emit_build_log(&app, "Starting Cargo release build...");
-        emit_build_log(&app, "Compiling application...");
-
-        let mut child = Command::new("cargo")
-            .arg("build")
-            .arg("--release")
-            .current_dir(&tauri_directory)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| format!("Could not start Cargo: {}", e))?;
-
-        let stdout = child
-            .stdout
-            .take()
-            .ok_or("Could not capture Cargo stdout")?;
-
-        let stderr = child
-            .stderr
-            .take()
-            .ok_or("Could not capture Cargo stderr")?;
-
-        let stdout_app = app.clone();
-        let stdout_thread = thread::spawn(move || {
-            for line in BufReader::new(stdout).lines() {
-                match line {
-                    Ok(line) => emit_build_log(&stdout_app, line),
-                    Err(error) => {
-                        emit_build_log(
-                            &stdout_app,
-                            format!("Output read error: {}", error),
-                        );
-                        break;
-                    }
-                }
-            }
-        });
-
-        let stderr_app = app.clone();
-        let stderr_thread = thread::spawn(move || {
-            for line in BufReader::new(stderr).lines() {
-                match line {
-                    Ok(line) => emit_build_log(&stderr_app, line),
-                    Err(error) => {
-                        emit_build_log(
-                            &stderr_app,
-                            format!("Error output read error: {}", error),
-                        );
-                        break;
-                    }
-                }
-            }
-        });
-
-        let status = child
-            .wait()
-            .map_err(|e| format!("Failed waiting for Cargo: {}", e))?;
-
-        let _ = stdout_thread.join();
-        let _ = stderr_thread.join();
-
-        if !status.success() {
-            let message = format!(
-                "Cargo build failed with exit status: {}",
-                status
-            );
-
-            emit_build_log(&app, &message);
-            return Err(message);
-        }
-
-        emit_build_log(&app, "Cargo compilation completed.");
-
-        let exe_path = tauri_directory
-            .join("target")
-            .join("release")
-            .join("platform-generated-app.exe");
-
-        if !exe_path.exists() {
-            let message = format!(
-                "Build finished, but EXE was not found: {}",
-                exe_path.display()
-            );
-
-            emit_build_log(&app, &message);
-            return Err(message);
-        }
-
-        let result = exe_path.to_string_lossy().to_string();
-
-        emit_build_log(&app, "BUILD SUCCESSFUL!");
-        emit_build_log(&app, format!("Output: {}", result));
-
-        Ok(result)
-    })
-    .await
-    .map_err(|e| format!("Build task failed: {}", e))?
-}
+mod export;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -633,7 +443,12 @@ pub fn run() {
             open_in_coder,
             save_ui_scene,
             load_ui_scene,
-            prepare_build
+            export::read_asset,
+            export::load_build_settings,
+            export::save_build_settings,
+            export::export_build,
+            export::run_build,
+            export::create_shortcut
         ])
         .run(tauri::generate_context!())
         .expect("error while running application");

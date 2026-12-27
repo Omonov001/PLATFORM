@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { compileUI } from "../../engine/build/compileUI";
 import { loadScriptSources } from "../../engine/scripts/scriptFiles";
+import { loadAssetUrls } from "../../engine/assets/assetUrls";
 import type { UIElement } from "../../engine/ui/types";
 
 type Props = {
@@ -47,11 +48,11 @@ export default function PlayFrame({ elements, startSceneId }: Props) {
 
     window.addEventListener("message", onMessage);
 
-    loadScriptSources(elements)
-      .then((sources) => {
+    Promise.all([loadScriptSources(elements), loadAssetUrls()])
+      .then(([sources, assets]) => {
         if (!active) return;
 
-        const compiled = compileUI(elements, sources, start);
+        const compiled = compileUI(elements, sources, start, assets);
 
         setHtml(
           compiled.html

@@ -30,7 +30,9 @@
       "../back-end/backend.exe": "backend/backend.exe",
       "../controller/controller.exe": "controller/controller.exe",
       "../editor/src-tauri/target/release/editor.exe": "editor.exe",
-      "../coder/src-tauri/target/release/app.exe": "coder.exe"
+      "../coder/src-tauri/target/release/app.exe": "coder.exe",
+      "../editor/player/target/release/platform-player.exe": "player.exe",
+      "../editor/player/prebuilt/linux/platform-player": "player-linux"
     },
     "icon": [
       "icons/32x32.png",

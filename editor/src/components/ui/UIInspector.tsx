@@ -1,5 +1,6 @@
 import type { UIElement } from "../../engine/ui/types";
 import ScriptsSection from "../scripts/ScriptsSection";
+import AssetImageSelect from "../build/AssetImageSelect";
 
 type UIInspectorProps = {
   element: UIElement | null;
@@ -141,6 +142,11 @@ export default function UIInspector({
 
         {currentElement.type === "img" && (
           <div className="inspector-field">
+            <AssetImageSelect
+              value={currentElement.src ?? ""}
+              onChange={(src) => updateElement({ src })}
+            />
+
             <label htmlFor="inspector-src">Image URL</label>
 
             <input

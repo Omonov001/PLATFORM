@@ -354,6 +354,17 @@ export function useUI() {
     return element;
   }
 
+  /** Shablon kabi bir nechta elementni birdan qo'shish. */
+  function appendElements(added: UIElement[]) {
+    const completed = added.map((element) => ({
+      ...element,
+      styles: { ...defaultStyles, ...element.styles },
+      styleRules: createEmptyStyleRules(),
+    }));
+
+    commit([...elementsRef.current, ...completed]);
+  }
+
   function removeElement(id: string) {
     const current = elementsRef.current;
     const idsToRemove = new Set<string>();
@@ -546,6 +557,7 @@ export function useUI() {
     elements,
     setElements,
     addElement,
+    appendElements,
     removeElement,
     updateElement,
     moveElement,

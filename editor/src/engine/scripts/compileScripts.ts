@@ -19,6 +19,7 @@ export function transpileScript(name: string, source: string): string {
 }
 
 const RUNTIME = `
+var memory = {};
 window.platform = {
   find: function (name) {
     return document.querySelector('[data-platform-name="' + CSS.escape(name) + '"]');
@@ -27,6 +28,26 @@ window.platform = {
     return Array.from(
       document.querySelectorAll('[data-platform-name="' + CSS.escape(name) + '"]')
     );
+  },
+  asset: function (name) {
+    return (window.__platformAssets || {})[name] || "Assets/" + encodeURIComponent(name);
+  },
+  play: function (name) {
+    var audio = new Audio(window.platform.asset(name));
+    audio.play().catch(function (error) { console.error(name + ": " + error.message); });
+    return audio;
+  },
+  save: function (key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); }
+    catch (error) { memory[key] = value; }
+  },
+  load: function (key, fallback) {
+    try {
+      var text = localStorage.getItem(key);
+      return text === null ? fallback : JSON.parse(text);
+    } catch (error) {
+      return key in memory ? memory[key] : fallback;
+    }
   },
   go: function (name) {
     var scene = window.platform.find(name);
@@ -48,6 +69,7 @@ function scriptTag(code: string): string {
 export function compileScripts(
   elements: UIElement[],
   sources: Record<string, string>,
+  assets?: Record<string, string>,
 ): string {
   const tags: string[] = [];
 
@@ -77,5 +99,12 @@ ${transpileScript(name, source)}
     }
   }
 
-  return tags.length ? [scriptTag(RUNTIME), ...tags].join("\n") : "";
+  if (!tags.length) return "";
+
+  // Preview'da fayllar data: URL ko'rinishida beriladi
+  const preview = assets
+    ? scriptTag(`window.__platformAssets = ${JSON.stringify(assets)};`)
+    : "";
+
+  return [preview, scriptTag(RUNTIME), ...tags].join("\n");
 }
