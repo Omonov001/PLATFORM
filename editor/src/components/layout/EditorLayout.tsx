@@ -254,10 +254,15 @@ export default function EditorLayout({
       setBuildStatus("success");
 
       // Yorliq chiqmasa ham build muvaffaqiyatli hisoblanadi
-      if (settings.shortcut && settings.target === "windows") {
+      // Shortcut belgilanmagan bo'lsa ham eski yorliq ikonkasi yangilanadi
+      if (settings.target === "windows") {
         try {
-          await invoke("create_shortcut", { path: result, name: settings.name });
-          addLog("Desktop'ga yorliq qo'yildi.");
+          await invoke("create_shortcut", {
+            path: result,
+            name: settings.name,
+            create: settings.shortcut,
+          });
+          if (settings.shortcut) addLog("Desktop'ga yorliq qo'yildi.");
         } catch (error) {
           addLog(`Yorliq yaratilmadi: ${String(error)}`);
         }

@@ -20,6 +20,7 @@ tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 editpe = { version = "0.2.4", features = ["images"] }
+image = { version = "0.25", default-features = false, features = ["png", "ico"] }
 
 [profile.release]
 codegen-units = 1

@@ -858,6 +858,7 @@ name = "editor"
 version = "0.1.0"
 dependencies = [
  "editpe",
+ "image",
  "serde",
  "serde_json",
  "tauri",

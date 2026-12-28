@@ -1,10 +1,13 @@
 // Build: tayyor playerni nusxalab, yoniga ilova fayllarini qo'yadi.
 use std::{
+    collections::hash_map::DefaultHasher,
     fs,
+    hash::{Hash, Hasher},
     path::{Path, PathBuf},
     process::Command,
 };
 
+use image::{imageops::FilterType, DynamicImage, ImageFormat, RgbaImage};
 use tauri::State;
 
 use crate::{get_active_project, ProjectState};
@@ -116,20 +119,121 @@ fn find_player(target: &str) -> Result<PathBuf, String> {
         .ok_or_else(|| "Player topilmadi. Avval `npm run build` qiling.".to_string())
 }
 
-fn set_exe_icon(executable: &Path, picture: &Path) -> Result<(), String> {
-    let fail = |e: &dyn std::fmt::Display| format!("Icon .exe ga yozilmadi: {}", e);
+// Kvadrat bo'lmagan rasm cho'zilib ketmaydi: shaffof 256x256 fonga o'rtaga qo'yiladi
+fn load_icon(picture: &Path) -> Result<DynamicImage, String> {
+    let source = image::open(picture).map_err(|e| format!("Icon ochilmadi: {}", e))?;
+    let fitted = source.resize(256, 256, FilterType::Lanczos3).to_rgba8();
+    let mut canvas = RgbaImage::new(256, 256);
+    let x = (256 - fitted.width()) / 2;
+    let y = (256 - fitted.height()) / 2;
+
+    image::imageops::overlay(&mut canvas, &fitted, x.into(), y.into());
+
+    Ok(DynamicImage::ImageRgba8(canvas))
+}
+
+// Player'ning standart ikonkasi va nomi o'rniga ilovanikini yozadi
+fn brand_exe(
+    executable: &Path,
+    name: &str,
+    config: &str,
+    icon: Option<&DynamicImage>,
+) -> Result<(), String> {
+    let fail = |e: &dyn std::fmt::Display| format!(".exe sozlanmadi: {}", e);
 
     let mut image = editpe::Image::parse_file(executable).map_err(|e| fail(&e))?;
     let mut resources = image.resource_directory().cloned().unwrap_or_default();
 
-    // Avval player'ning standart (Tauri) ikonkasi olib tashlanadi
-    resources.remove_main_icon().map_err(|e| fail(&e))?;
-    resources
-        .set_main_icon_file(&picture.to_string_lossy())
-        .map_err(|e| fail(&e))?;
+    if let Some(icon) = icon {
+        resources.remove_main_icon().map_err(|e| fail(&e))?;
+        resources.set_main_icon(icon.clone()).map_err(|e| fail(&e))?;
+    }
 
+    let config: serde_json::Value = serde_json::from_str(config).unwrap_or_default();
+    let version = config["version"].as_str().unwrap_or("1.0.0");
+    let company = config["company"].as_str().unwrap_or("");
+
+    let mut numbers = version
+        .split('.')
+        .map(|part| u32::from(part.trim().parse::<u16>().unwrap_or(0)));
+    let mut next = || numbers.next().unwrap_or(0);
+    let high = (next() << 16) | next();
+    let low = (next() << 16) | next();
+
+    let mut info = resources
+        .get_version_info()
+        .map_err(|e| fail(&e))?
+        .unwrap_or_default();
+
+    info.info.file_version.major = high;
+    info.info.file_version.minor = low;
+    info.info.product_version.major = high;
+    info.info.product_version.minor = low;
+
+    if info.strings.is_empty() {
+        info.strings.push(editpe::VersionStringTable {
+            key: "040904b0".into(),
+            strings: Default::default(),
+        });
+    }
+
+    let file = format!("{}.exe", name);
+
+    for table in &mut info.strings {
+        for (key, value) in [
+            ("ProductName", name),
+            ("FileDescription", name),
+            ("InternalName", name),
+            ("OriginalFilename", file.as_str()),
+            ("CompanyName", company),
+            ("FileVersion", version),
+            ("ProductVersion", version),
+        ] {
+            table.strings.insert(key.to_string(), value.to_string());
+        }
+    }
+
+    resources.set_version_info(&info).map_err(|e| fail(&e))?;
     image.set_resource_directory(resources).map_err(|e| fail(&e))?;
     image.write_file(executable).map_err(|e| fail(&e))
+}
+
+// Faqat o'zimiz yaratgan "icon-<16 hex>.ico" fayllar
+fn icon_files(folder: &Path) -> Vec<PathBuf> {
+    let ours = |name: &str| {
+        name.strip_prefix("icon-")
+            .and_then(|rest| rest.strip_suffix(".ico"))
+            .is_some_and(|hash| hash.len() == 16 && hash.chars().all(|c| c.is_ascii_hexdigit()))
+    };
+
+    fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_name().to_str().is_some_and(ours))
+        .map(|entry| entry.path())
+        .collect()
+}
+
+// Windows ikonkani fayl yo'li bo'yicha eslab qoladi, shuning uchun
+// har bir yangi rasm yangi nom oladi va eskisi o'chiriladi
+fn write_ico(folder: &Path, icon: Option<&DynamicImage>) -> Result<(), String> {
+    for old in icon_files(folder) {
+        fs::remove_file(&old).map_err(|e| format!("Eski icon o'chmadi: {}", e))?;
+    }
+
+    if let Some(icon) = icon {
+        let mut hasher = DefaultHasher::new();
+        icon.as_bytes().hash(&mut hasher);
+
+        icon.save_with_format(
+            folder.join(format!("icon-{:016x}.ico", hasher.finish())),
+            ImageFormat::Ico,
+        )
+        .map_err(|e| format!("Icon yozilmadi: {}", e))?;
+    }
+
+    Ok(())
 }
 
 #[tauri::command]
@@ -197,14 +301,20 @@ pub async fn export_build(
             copy_assets(&assets, &copied)?;
         }
 
-        let icon = data.join("icon.png");
-        let _ = fs::remove_file(&icon);
+        let icon_path = data.join("icon.png");
+        let _ = fs::remove_file(&icon_path);
 
-        if !options.icon.is_empty() {
+        let icon = if options.icon.is_empty() {
+            None
+        } else {
             check_name(&options.icon)?;
-            fs::copy(assets.join(&options.icon), &icon)
+            let icon = load_icon(&assets.join(&options.icon))?;
+
+            icon.save_with_format(&icon_path, ImageFormat::Png)
                 .map_err(|e| format!("Icon ko'chmadi: {}", e))?;
-        }
+
+            Some(icon)
+        };
 
         if web {
             write(root.join("manifest.webmanifest"), &options.config)?;
@@ -224,9 +334,9 @@ pub async fn export_build(
         fs::copy(find_player(&options.target)?, &executable)
             .map_err(|e| format!("Player ko'chmadi (ilova ochiq emasmi?): {}", e))?;
 
-        // Tanlangan rasm .exe ichiga yoziladi: fayl, yorliq va taskbar ikonkasi
-        if options.target == "windows" && !options.icon.is_empty() {
-            set_exe_icon(&executable, &assets.join(&options.icon))?;
+        if options.target == "windows" {
+            brand_exe(&executable, &options.name, &options.config, icon.as_ref())?;
+            write_ico(&root, icon.as_ref())?;
         }
 
         if options.target == "linux" {
@@ -252,29 +362,51 @@ pub async fn export_build(
     .map_err(|e| format!("Build task failed: {}", e))?
 }
 
-/// Desktop'ga Windows yorlig'i (.lnk) yaratadi.
+/// Desktop'dagi Windows yorlig'ini (.lnk) yaratadi yoki yangilaydi.
+/// `create` false bo'lsa, faqat shu ilovaning mavjud yorlig'i yangilanadi.
 #[tauri::command]
-pub fn create_shortcut(path: String, name: String) -> Result<(), String> {
+pub fn create_shortcut(path: String, name: String, create: bool) -> Result<(), String> {
     check_name(&name)?;
 
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
 
+        let icon = Path::new(&path)
+            .parent()
+            .and_then(|folder| icon_files(folder).into_iter().next())
+            .map(|file| file.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.clone());
+
         // Qiymatlar muhit o'zgaruvchisi orqali beriladi: nomdagi ' yoki $
         // PowerShell buyrug'ini buzmaydi. GetFolderPath OneDrive'ni ham topadi.
+        // Oxirida Windows'ning ikonka keshi yangilanadi.
         let script = "$ErrorActionPreference = 'Stop'; \
             $desktop = [Environment]::GetFolderPath('Desktop'); \
-            $link = (New-Object -ComObject WScript.Shell).CreateShortcut(\
-              (Join-Path $desktop ($env:PLATFORM_NAME + '.lnk'))); \
-            $link.TargetPath = $env:PLATFORM_EXE; \
-            $link.WorkingDirectory = Split-Path -LiteralPath $env:PLATFORM_EXE; \
-            $link.Save()";
+            $file = Join-Path $desktop ($env:PLATFORM_NAME + '.lnk'); \
+            $exists = Test-Path -LiteralPath $file; \
+            $link = (New-Object -ComObject WScript.Shell).CreateShortcut($file); \
+            if ($env:PLATFORM_CREATE -eq '1' -or ($exists -and $link.TargetPath -eq $env:PLATFORM_EXE)) { \
+              $link.TargetPath = $env:PLATFORM_EXE; \
+              $link.WorkingDirectory = Split-Path -LiteralPath $env:PLATFORM_EXE; \
+              $link.IconLocation = $env:PLATFORM_ICON + ',0'; \
+              $link.Save() \
+            }; \
+            try { \
+              Add-Type -Namespace Platform -Name Shell -MemberDefinition $env:PLATFORM_NOTIFY; \
+              [Platform.Shell]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero); \
+              & (Join-Path $env:SystemRoot 'System32\\ie4uinit.exe') -show \
+            } catch {}";
+
+        let notify = r#"[System.Runtime.InteropServices.DllImport("shell32.dll")] public static extern void SHChangeNotify(int e, uint f, System.IntPtr a, System.IntPtr b);"#;
 
         let output = Command::new("powershell")
             .args(["-NoProfile", "-NonInteractive", "-Command", script])
             .env("PLATFORM_NAME", &name)
             .env("PLATFORM_EXE", &path)
+            .env("PLATFORM_ICON", &icon)
+            .env("PLATFORM_CREATE", if create { "1" } else { "0" })
+            .env("PLATFORM_NOTIFY", notify)
             .creation_flags(0x08000000) // qora oyna chiqmasin
             .output()
             .map_err(|e| e.to_string())?;
@@ -288,7 +420,7 @@ pub fn create_shortcut(path: String, name: String) -> Result<(), String> {
 
     #[cfg(not(windows))]
     {
-        let _ = path;
+        let _ = (path, create);
         Err("Yorliq faqat Windows'da yaratiladi".into())
     }
 }

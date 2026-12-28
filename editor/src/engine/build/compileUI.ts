@@ -317,7 +317,7 @@ input {
   min-height: 100vh;
 }
 
-.platform-scene[hidden] {
+[hidden] {
   display: none !important;
 }
 

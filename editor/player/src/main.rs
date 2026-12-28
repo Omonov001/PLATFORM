@@ -3,7 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::{fs, path::PathBuf};
-use tauri::{http::Response, WebviewUrl, WebviewWindowBuilder};
+use tauri::{http::Response, Manager, WebviewUrl, WebviewWindowBuilder};
 
 #[derive(serde::Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -118,6 +118,19 @@ fn main() {
                 "app://localhost/index.html"
             };
 
+            // Har bir ilovaning xotirasi (platform.save) alohida papkada
+            let folder: String = config
+                .name
+                .chars()
+                .filter(|c| !"<>:\"/\\|?*".contains(*c) && !c.is_control())
+                .collect();
+            let folder = folder.trim_matches(['.', ' ']);
+            let storage = app
+                .path()
+                .local_data_dir()?
+                .join("PLATFORM Apps")
+                .join(if folder.is_empty() { "App" } else { folder });
+
             let window = WebviewWindowBuilder::new(
                 app,
                 "main",
@@ -127,6 +140,7 @@ fn main() {
             .inner_size(config.width, config.height)
             .resizable(config.resizable)
             .fullscreen(config.fullscreen)
+            .data_directory(storage)
             .build()?;
 
             // data/icon.png bo'lsa, oyna ikonkasi o'shanday bo'ladi
