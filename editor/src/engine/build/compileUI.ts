@@ -207,7 +207,11 @@ function compileScene(
   data-platform-scene="${escapeHTML(scene.id)}"
   data-platform-name="${escapeHTML(scene.name)}"
 >
-  ${children}
+  ${
+    scene.game
+      ? `<canvas data-platform-game="${escapeHTML(scene.id)}"></canvas><div data-platform-overlay>${children}</div>`
+      : children
+  }
 </div>`;
 }
 
@@ -315,6 +319,31 @@ input {
 .platform-scene {
   width: 100%;
   min-height: 100vh;
+}
+
+.platform-scene:has(> canvas[data-platform-game]) {
+  position: relative;
+  overflow: hidden;
+  height: 100vh;
+}
+
+[data-platform-overlay] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  color: #ffffff;
+}
+
+[data-platform-overlay] * {
+  pointer-events: auto;
+}
+
+canvas[data-platform-game] {
+  display: block;
+  width: 100%;
+  height: 100vh;
 }
 
 [hidden] {

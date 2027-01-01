@@ -3,6 +3,9 @@ import type { UIElement } from "../../engine/ui/types";
 import CanvasViewport from "../ui/CanvasViewport";
 import UIRenderer from "../ui/UIRenderer";
 import PlayFrame from "../scripts/PlayFrame";
+import GameCanvas from "../game/GameCanvas";
+import type { Game2D } from "../../engine/game/types";
+import type { TransformHandler } from "../ui/SelectionOverlay";
 
 type Props = {
   elements: UIElement[];
@@ -19,6 +22,12 @@ type Props = {
 
   isPlaying: boolean;
   onNavigateScene: (sceneId: string) => void;
+  onTransform: TransformHandler;
+
+  gameObjectId: string | null;
+  onSelectObject: (id: string | null) => void;
+  onGameChange: (sceneId: string, game: Game2D) => void;
+  onPlay: (playing: boolean) => void;
 };
 
 export default function EditorWorkspace({
@@ -34,105 +43,65 @@ export default function EditorWorkspace({
   onRedo,
   isPlaying,
   onNavigateScene,
+  onTransform,
+  gameObjectId,
+  onSelectObject,
+  onGameChange,
+  onPlay,
 }: Props) {
+  const gameScene = allElements.find(
+    (element) => element.id === activeSceneId && element.game,
+  );
+
+  const renderer = (
+    <UIRenderer
+      elements={elements}
+      selectedId={selectedId}
+      onSelect={(id) => onSelect(id)}
+      onNavigateScene={onNavigateScene}
+      isPlaying={isPlaying}
+      onTransform={onTransform}
+    />
+  );
+
   return (
-    <section
-      className="editor-workspace"
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        flex: 1,
-        minWidth: 0,
-        minHeight: 0,
-        overflow: "hidden",
-        background: "#111827",
-      }}
-    >
-      <div
-        className="editor-tab-bar"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          height: 38,
-          minHeight: 38,
-          background: "#151c28",
-          borderBottom: "1px solid #30394a",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            height: "100%",
-            padding: "0 14px",
-            borderRight: "1px solid #30394a",
-            borderBottom: "2px solid #3b82f6",
-            background: "#1e293b",
-            color: "#f1f5f9",
-            fontSize: 12,
-          }}
-        >
-          {isPlaying ? "▶ Play Mode" : "Scene"}
-        </div>
+    <section className="editor-workspace">
+      <div className="editor-tab-bar">
+        <button type="button" className={isPlaying ? "" : "active"} onClick={() => onPlay(false)}>
+          Scene
+        </button>
+        <button type="button" className={isPlaying ? "active" : ""} onClick={() => onPlay(true)}>
+          Game
+        </button>
       </div>
 
-      <div
-        style={{
-          position: "relative",
-          flex: 1,
-          minHeight: 0,
-          overflow: "hidden",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            width: "100%",
-            height: "100%",
-            minHeight: 0,
-          }}
-        >
-          <div
-            className="ui-scene-area"
-            style={{
-              flex: 1,
-              minHeight: 0,
-              overflow: "hidden",
-            }}
-          >
-            <div
-              className="ui-scene-viewport"
-              style={{
-                width: "100%",
-                height: "100%",
-                minHeight: 0,
-              }}
+      <div className="ui-scene-area">
+        <div className="ui-scene-viewport">
+          {isPlaying ? (
+            <PlayFrame elements={allElements} startSceneId={activeSceneId} />
+          ) : (
+            <CanvasViewport
+              projectName={projectName}
+              canUndo={canUndo}
+              canRedo={canRedo}
+              onUndo={onUndo}
+              onRedo={onRedo}
             >
-              {isPlaying ? (
-                <PlayFrame
-                  elements={allElements}
-                  startSceneId={activeSceneId}
-                />
+              {gameScene?.game ? (
+                <GameCanvas
+                  key={gameScene.id}
+                  game={gameScene.game}
+                  selectedId={gameObjectId}
+                  onSelect={onSelectObject}
+                  onChange={(game) => onGameChange(gameScene.id, game)}
+                >
+                  {elements.length > 0 && renderer}
+                </GameCanvas>
               ) : (
-              <CanvasViewport
-                projectName={projectName}
-                canUndo={canUndo}
-                canRedo={canRedo}
-                onUndo={onUndo}
-                onRedo={onRedo}
-              >
-                <UIRenderer
-                  elements={elements}
-                  selectedId={selectedId}
-                  onSelect={(id) => onSelect(id)}
-                  onNavigateScene={onNavigateScene}
-                  isPlaying={isPlaying}
-                />
-              </CanvasViewport>
+                renderer
               )}
-            </div>
-          </div>
+            </CanvasViewport>
+          )}
         </div>
       </div>
     </section>

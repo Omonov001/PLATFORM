@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type { UIElement, UIElementType } from "../ui/types";
+import { createPlatformer, PLATFORMER_SCRIPT } from "../game/types";
 import { ASSETS_CHANGED, listScripts } from "../scripts/scriptFiles";
 
 type Item = {
@@ -141,5 +142,65 @@ export async function createFromTemplate(
       scripts: [file],
     },
     ...children,
+  ];
+}
+
+/** 2D namuna: menyu (UI) + bitta platformer sahna. */
+export async function create2DGame(): Promise<UIElement[]> {
+  const existing = await listScripts();
+  let file = "platformer.ts";
+  for (let i = 2; existing.includes(file); i++) file = `platformer-${i}.ts`;
+
+  await invoke("create_script", { name: file, content: PLATFORMER_SCRIPT });
+  window.dispatchEvent(new Event(ASSETS_CHANGED));
+
+  const menuId = crypto.randomUUID();
+  const levelId = crypto.randomUUID();
+  const titleId = crypto.randomUUID();
+  const startId = crypto.randomUUID();
+
+  const base = { src: "", children: [] as string[] };
+
+  return [
+    {
+      ...base,
+      id: menuId,
+      type: "scene",
+      name: "Menyu",
+      text: "Scene",
+      parentId: null,
+      children: [titleId, startId],
+      styles: {},
+    },
+    {
+      ...base,
+      id: titleId,
+      type: "h1",
+      name: "Sarlavha",
+      text: "Mening o'yinim",
+      parentId: menuId,
+      styles: { ...title, color: "#2563eb", textAlign: "center", marginTop: "120px" },
+    },
+    {
+      ...base,
+      id: startId,
+      type: "button",
+      name: "Boshlash",
+      text: "Boshlash",
+      parentId: menuId,
+      styles: { ...button, display: "block", margin: "0 auto", fontSize: "20px" },
+      actions: [{ type: "scene", target: levelId, value: "" }],
+    },
+    {
+      ...base,
+      id: levelId,
+      type: "scene",
+      name: "Level 1",
+      text: "Scene",
+      parentId: null,
+      styles: {},
+      game: createPlatformer(),
+      scripts: [file],
+    },
   ];
 }

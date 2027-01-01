@@ -93,6 +93,7 @@ export default function CanvasViewport({
     if (!shouldPan) return;
 
     event.preventDefault();
+    event.stopPropagation();
 
     panRef.current = {
       pointerId: event.pointerId,
@@ -257,7 +258,7 @@ export default function CanvasViewport({
         ref={viewportRef}
         className={`platform-canvas-viewport${isPanning ? " is-panning" : ""}`}
         onWheel={handleWheel}
-        onPointerDown={handlePointerDown}
+        onPointerDownCapture={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}

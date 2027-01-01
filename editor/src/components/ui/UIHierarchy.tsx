@@ -1,21 +1,53 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, PointerEvent } from "react";
-import type { UIElement } from "../../engine/ui/types";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { MouseEvent, PointerEvent } from "react";
+import type { UIElement, UIElementType } from "../../engine/ui/types";
 import type { MovePosition } from "../../engine/ui/useUI";
+import type { GameObject, ShapeKind } from "../../engine/game/types";
+import ContextMenu, { type MenuItem } from "../common/ContextMenu";
+import Icon, { type IconName } from "../common/Icon";
+
+export type Target = { elementId?: string; objectId?: string; sceneId?: string };
+
+export type HierarchyActions = {
+  addObject: (kind: ShapeKind, preset: "" | "ground" | "dynamic", sceneId?: string) => void;
+  addElement: (type: UIElementType, target: Target) => void;
+  addScene: (is2D: boolean) => void;
+  rename: (target: Target, name: string) => void;
+  duplicate: (target: Target) => void;
+  copy: (target: Target) => void;
+  paste: () => void;
+  remove: (target: Target) => void;
+  reorder: (sceneId: string, objectId: string, toIndex: number) => void;
+};
 
 type UIHierarchyProps = {
   elements: UIElement[];
   selectedId: string | null;
+  selectedObjectId: string | null;
   activeSceneId: string | null;
+  disabled: boolean;
+  actions: HierarchyActions;
   onSelect: (id: string) => void;
-  onRemove: (id: string) => void;
-  onActivateScene: (id: string) => void;
-  onMove: (
-    draggedId: string,
-    targetId: string | null,
-    position: MovePosition,
-  ) => void;
+  onSelectObject: (sceneId: string, objectId: string) => void;
+  onMove: (draggedId: string, targetId: string | null, position: MovePosition) => void;
 };
+
+const OBJECT_ICONS: Record<ShapeKind, IconName> = {
+  rect: "square",
+  circle: "circle",
+  sprite: "image",
+  text: "text",
+};
+
+function elementIcon(element: UIElement): IconName {
+  if (element.type === "scene") return element.game ? "game" : "scene";
+  if (element.type === "button") return "button";
+  if (element.type === "input") return "input";
+  if (element.type === "img") return "image";
+  if (element.type === "link") return "link";
+  if (/^(h[1-6]|p|span)$/.test(element.type)) return "text";
+  return "box";
+}
 
 type DropTarget = {
   id: string | null;
@@ -66,21 +98,22 @@ function findDropTarget(
 export default function UIHierarchy({
   elements,
   selectedId,
+  selectedObjectId,
   activeSceneId,
+  disabled,
+  actions,
   onSelect,
-  onRemove,
-  onActivateScene,
+  onSelectObject,
   onMove,
 }: UIHierarchyProps) {
-  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(
-    () => new Set(),
-  );
-
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; target: Target } | null>(null);
+  const [renaming, setRenaming] = useState<Target | null>(null);
 
-  const dragRef = useRef<ActiveDrag | null>(null);
-  const dropTargetRef = useRef<DropTarget | null>(null);
+  const dragRef = useRef<(ActiveDrag & { x: number; y: number; moved: boolean }) | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
 
   const childrenMap = useMemo(() => {
     const map = new Map<string | null, UIElement[]>();
@@ -132,269 +165,263 @@ export default function UIHierarchy({
     });
   }, [selectedId, elements]);
 
-  function updateDropTarget(target: DropTarget | null) {
-    dropTargetRef.current = target;
-    setDropTarget(target);
-  }
-
   function clearDrag() {
     dragRef.current = null;
-    dropTargetRef.current = null;
     setDraggedId(null);
     setDropTarget(null);
   }
 
-  function startPointerDrag(
-    event: PointerEvent<HTMLButtonElement>,
-    id: string,
-  ) {
-    if (event.button !== 0) return;
-
-    event.preventDefault();
-    event.stopPropagation();
-
-    dragRef.current = {
-      id,
-      pointerId: event.pointerId,
-    };
-
-    setDraggedId(id);
-    updateDropTarget(null);
+  // Qatorni o'zidan sudraladi (Unity'dagi kabi)
+  function startDrag(event: PointerEvent, id: string) {
+    if (event.button !== 0 || disabled) return;
+    dragRef.current = { id, pointerId: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
   }
 
   useEffect(() => {
-    function handlePointerMove(event: globalThis.PointerEvent) {
-      const activeDrag = dragRef.current;
+    function move(event: globalThis.PointerEvent) {
+      const drag = dragRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
 
-      if (!activeDrag || activeDrag.pointerId !== event.pointerId) {
-        return;
-      }
-
-      event.preventDefault();
-
-      const target = findDropTarget(
-        event.clientX,
-        event.clientY,
-        activeDrag.id,
-      );
-
-      updateDropTarget(target);
+      drag.moved = true;
+      setDraggedId(drag.id);
+      setDropTarget(findDropTarget(event.clientX, event.clientY, drag.id));
     }
 
-    function handlePointerUp(event: globalThis.PointerEvent) {
-      const activeDrag = dragRef.current;
+    function up(event: globalThis.PointerEvent) {
+      const drag = dragRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) return;
 
-      if (!activeDrag || activeDrag.pointerId !== event.pointerId) {
-        return;
-      }
-
-      const target = findDropTarget(
-        event.clientX,
-        event.clientY,
-        activeDrag.id,
-      );
-
+      const target = drag.moved ? findDropTarget(event.clientX, event.clientY, drag.id) : null;
       if (target) {
-        onMove(activeDrag.id, target.id, target.position);
-
-        if (target.id && target.position === "inside") {
-          setCollapsedIds((previous) => {
-            const next = new Set(previous);
-            next.delete(target.id!);
-            return next;
-          });
+        // 2D obyektlar faqat o'z sahnasi ichida o'rin almashadi
+        const scene = elements.find((item) => item.game?.objects.some((object) => object.id === drag.id));
+        if (scene) {
+          const index = scene.game!.objects.findIndex((object) => object.id === target.id);
+          if (index >= 0) actions.reorder(scene.id, drag.id, index);
+        } else if (!elements.some((item) => item.game?.objects.some((object) => object.id === target.id))) {
+          onMove(drag.id, target.id, target.position);
         }
       }
-
       clearDrag();
     }
 
-    function handlePointerCancel(event: globalThis.PointerEvent) {
-      if (dragRef.current?.pointerId === event.pointerId) {
-        clearDrag();
-      }
-    }
-
-    window.addEventListener("pointermove", handlePointerMove, {
-      passive: false,
-    });
-
-    window.addEventListener("pointerup", handlePointerUp);
-    window.addEventListener("pointercancel", handlePointerCancel);
-
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", clearDrag);
     return () => {
-      window.removeEventListener("pointermove", handlePointerMove);
-      window.removeEventListener("pointerup", handlePointerUp);
-      window.removeEventListener("pointercancel", handlePointerCancel);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", clearDrag);
     };
-  }, [onMove]);
+  }, [onMove, elements, actions]);
 
-  function toggleCollapse(id: string) {
+  // F2 — nomini o'zgartirish
+  useEffect(() => {
+    function key(event: KeyboardEvent) {
+      if (event.key !== "F2" || disabled) return;
+      if (selectedObjectId) setRenaming({ objectId: selectedObjectId });
+      else if (selectedId) setRenaming({ elementId: selectedId });
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [selectedId, selectedObjectId, disabled]);
+
+  function toggle(id: string) {
     setCollapsedIds((previous) => {
       const next = new Set(previous);
-
       if (next.has(id)) next.delete(id);
       else next.add(id);
-
       return next;
     });
+  }
+
+  function openMenu(event: MouseEvent, target: Target) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (disabled) return;
+
+    if (target.objectId) onSelectObject(target.sceneId!, target.objectId);
+    else if (target.elementId) onSelect(target.elementId);
+
+    setMenu({ x: event.clientX, y: event.clientY, target });
+  }
+
+  function menuItems(target: Target): MenuItem[] {
+    const object = (label: string, kind: ShapeKind, preset: "" | "ground" | "dynamic" = ""): MenuItem => ({
+      label,
+      onClick: () => actions.addObject(kind, preset, target.sceneId),
+    });
+    const ui = (label: string, type: UIElementType): MenuItem => ({
+      label,
+      onClick: () => actions.addElement(type, target),
+    });
+    const element = elements.find((item) => item.id === target.elementId);
+    const selected = Boolean(target.elementId || target.objectId);
+    const isScene = element?.type === "scene";
+
+    return [
+      {
+        label: "2D Object",
+        children: [
+          object("Square", "rect"),
+          object("Circle", "circle"),
+          object("Sprite", "sprite"),
+          object("Text", "text"),
+          "-",
+          object("Static Ground", "rect", "ground"),
+          object("Dynamic Body", "rect", "dynamic"),
+        ],
+      },
+      {
+        label: "UI",
+        children: [
+          {
+            label: "Text",
+            children: (["h1", "h2", "h3", "h4", "h5", "h6", "p", "span"] as const).map((type) =>
+              ui(type === "p" ? "Paragraph" : type === "span" ? "Span" : `Heading ${type[1]}`, type),
+            ),
+          },
+          ui("Button", "button"),
+          ui("Input Field", "input"),
+          ui("Image", "img"),
+          ui("Link", "link"),
+          "-",
+          ui("Panel (div)", "div"),
+          ui("Section", "section"),
+          ui("Header", "header"),
+          ui("Footer", "footer"),
+        ],
+      },
+      {
+        label: "Scene",
+        children: [
+          { label: "UI Scene", onClick: () => actions.addScene(false) },
+          { label: "2D Scene", onClick: () => actions.addScene(true) },
+        ],
+      },
+      "-",
+      { label: "Rename", shortcut: "F2", disabled: !selected, onClick: () => setRenaming(target) },
+      { label: "Duplicate", shortcut: "Ctrl+D", disabled: !selected || isScene, onClick: () => actions.duplicate(target) },
+      { label: "Copy", shortcut: "Ctrl+C", disabled: !selected || isScene, onClick: () => actions.copy(target) },
+      { label: "Paste", shortcut: "Ctrl+V", onClick: actions.paste },
+      "-",
+      { label: "Delete", shortcut: "Del", disabled: !selected, onClick: () => actions.remove(target) },
+    ];
+  }
+
+  function label(target: Target, name: string) {
+    const editing =
+      renaming &&
+      (target.objectId ? renaming.objectId === target.objectId : renaming.elementId === target.elementId);
+
+    if (!editing) return <span className="pf-name">{name}</span>;
+
+    return (
+      <input
+        className="pf-rename"
+        autoFocus
+        defaultValue={name}
+        onFocus={(event) => event.target.select()}
+        onPointerDown={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === "Enter") event.currentTarget.blur();
+          if (event.key === "Escape") {
+            event.currentTarget.value = name;
+            event.currentTarget.blur();
+          }
+        }}
+        onBlur={(event) => {
+          const value = event.target.value.trim();
+          setRenaming(null);
+          if (value && value !== name) actions.rename(target, value);
+        }}
+      />
+    );
   }
 
   const visited = new Set<string>();
 
   function markDescendants(id: string) {
-    const children = childrenMap.get(id) ?? [];
-
-    for (const child of children) {
+    for (const child of childrenMap.get(id) ?? []) {
       if (visited.has(child.id)) continue;
-
       visited.add(child.id);
       markDescendants(child.id);
     }
   }
 
-  function renderElement(element: UIElement, depth: number) {
-    if (visited.has(element.id)) return null;
+  function renderObject(scene: UIElement, object: GameObject, depth: number) {
+    return (
+      <div
+        key={object.id}
+        data-hierarchy-id={object.id}
+        className={`pf-node${selectedObjectId === object.id ? " selected" : ""}${object.hidden ? " dim" : ""}${
+          dropTarget?.id === object.id ? " drop" : ""
+        }`}
+        style={{ paddingLeft: 6 + depth * 14 }}
+        onPointerDown={(event) => startDrag(event, object.id)}
+        onClick={() => onSelectObject(scene.id, object.id)}
+        onDoubleClick={() => setRenaming({ objectId: object.id })}
+        onContextMenu={(event) => openMenu(event, { objectId: object.id, sceneId: scene.id })}
+      >
+        <span className="pf-twisty" />
+        <Icon name={OBJECT_ICONS[object.kind]} />
+        {label({ objectId: object.id, sceneId: scene.id }, object.name)}
+      </div>
+    );
+  }
 
+  function renderElement(element: UIElement, depth: number, sceneId?: string) {
+    if (visited.has(element.id)) return null;
     visited.add(element.id);
 
     const children = childrenMap.get(element.id) ?? [];
-    const hasChildren = children.length > 0;
+    const objects = element.game?.objects ?? [];
+    const hasChildren = children.length + objects.length > 0;
     const isCollapsed = collapsedIds.has(element.id);
     const isScene = element.type === "scene";
-    const isActiveScene = activeSceneId === element.id;
+    const owner = isScene ? element.id : sceneId;
+    if (isCollapsed) markDescendants(element.id);
 
-    if (isCollapsed) {
-      markDescendants(element.id);
-    }
-
-    const isDropTarget = dropTarget?.id === element.id;
-
-    const rowStyle: CSSProperties = {
-      paddingLeft: 8 + depth * 18,
-      opacity: draggedId === element.id ? 0.4 : 1,
-
-      borderTop:
-        isDropTarget && dropTarget.position === "before"
-          ? "2px solid #60a5fa"
-          : "2px solid transparent",
-
-      borderBottom:
-        isDropTarget && dropTarget.position === "after"
-          ? "2px solid #60a5fa"
-          : "2px solid transparent",
-
-      background:
-        isDropTarget && dropTarget.position === "inside"
-          ? "#24466b"
-          : isActiveScene
-            ? "#1e3550"
-            : undefined,
-    };
+    const classes = ["pf-node"];
+    if (isScene) classes.push("pf-scene");
+    if (activeSceneId === element.id) classes.push("current");
+    if (selectedId === element.id && !selectedObjectId) classes.push("selected");
+    if (draggedId === element.id) classes.push("dim");
+    if (dropTarget?.id === element.id) classes.push(`drop-${dropTarget.position}`);
 
     return (
       <div key={element.id}>
         <div
           data-hierarchy-id={element.id}
-          className={
-            selectedId === element.id
-              ? "ui-hierarchy-item active"
-              : "ui-hierarchy-item"
-          }
-          style={rowStyle}
+          className={classes.join(" ")}
+          style={{ paddingLeft: 6 + depth * 14 }}
+          onPointerDown={(event) => startDrag(event, element.id)}
+          onClick={() => onSelect(element.id)}
+          onDoubleClick={() => setRenaming({ elementId: element.id })}
+          onContextMenu={(event) => openMenu(event, { elementId: element.id, sceneId: owner })}
         >
-          <button
-            type="button"
-            onClick={() => toggleCollapse(element.id)}
-            disabled={!hasChildren}
-            aria-label={isCollapsed ? "Expand" : "Collapse"}
-            style={{
-              width: 19,
-              minWidth: 19,
-              padding: 0,
-              border: "none",
-              background: "transparent",
-              color: hasChildren ? "#94a3b8" : "transparent",
-              cursor: hasChildren ? "pointer" : "default",
+          <span
+            className={`pf-twisty${hasChildren && !isCollapsed ? " open" : ""}`}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              toggle(element.id);
             }}
           >
-            {hasChildren ? (isCollapsed ? "▸" : "▾") : "·"}
-          </button>
-
-          <button
-            type="button"
-            title="Drag to move"
-            onPointerDown={(event) => startPointerDrag(event, element.id)}
-            style={{
-              padding: "3px 2px",
-              border: "none",
-              background: "transparent",
-              color: draggedId === element.id ? "#60a5fa" : "#64748b",
-              cursor: draggedId === element.id ? "grabbing" : "grab",
-              fontSize: 15,
-              lineHeight: 1,
-              touchAction: "none",
-              userSelect: "none",
-            }}
-          >
-            ⠿
-          </button>
-
-          {isScene ? (
-            <button
-              type="button"
-              title={
-                isActiveScene ? "Active Scene" : "Show this Scene in Canvas"
-              }
-              aria-label={isActiveScene ? "Active Scene" : "Activate Scene"}
-              onClick={(event) => {
-                event.stopPropagation();
-                onActivateScene(element.id);
-              }}
-              style={{
-                width: 25,
-                minWidth: 25,
-                padding: 2,
-                border: "none",
-                background: "transparent",
-                color: isActiveScene ? "#60a5fa" : "#64748b",
-                cursor: "pointer",
-                fontSize: 15,
-              }}
-            >
-              {isActiveScene ? "◉" : "◎"}
-            </button>
-          ) : (
-            <span
-              style={{
-                width: 25,
-                minWidth: 25,
-              }}
-            />
-          )}
-
-          <button
-            type="button"
-            className="ui-hierarchy-select"
-            onClick={() => onSelect(element.id)}
-          >
-            <span className="hierarchy-tag">{element.type}</span>
-
-            <span>{element.name}</span>
-          </button>
-
-          <button
-            type="button"
-            className="ui-hierarchy-remove"
-            title="Delete element"
-            onClick={() => onRemove(element.id)}
-          >
-            ×
-          </button>
+            {hasChildren && <Icon name="chevron" size={10} />}
+          </span>
+          <Icon name={elementIcon(element)} />
+          {label({ elementId: element.id }, element.name)}
         </div>
 
-        {!isCollapsed &&
-          children.map((child) => renderElement(child, depth + 1))}
+        {!isCollapsed && (
+          <>
+            {objects.map((object) => renderObject(element, object, depth + 1))}
+            {children.map((child) => renderElement(child, depth + 1, owner))}
+          </>
+        )}
       </div>
     );
   }
@@ -403,49 +430,33 @@ export default function UIHierarchy({
 
   return (
     <aside className="ui-hierarchy">
-      <div className="ui-panel-heading">
-        <h3>Hierarchy</h3>
-        <span>{elements.length}</span>
+      <div className="pf-panel-title">
+        <span>Hierarchy</span>
+        <button
+          type="button"
+          title="Create"
+          aria-label="Create"
+          disabled={disabled}
+          onClick={(event) => {
+            const box = event.currentTarget.getBoundingClientRect();
+            setMenu({ x: box.left, y: box.bottom + 3, target: { sceneId: activeSceneId ?? undefined } });
+          }}
+        >
+          <Icon name="plus" size={13} />
+        </button>
       </div>
 
       <div
+        className="pf-tree"
         data-hierarchy-root
-        className="ui-hierarchy-root"
-        style={{
-          outline:
-            dropTarget?.id === null && dropTarget !== null
-              ? "2px solid #60a5fa"
-              : "none",
-
-          background:
-            dropTarget?.id === null && dropTarget !== null
-              ? "#1d3656"
-              : undefined,
-        }}
+        onContextMenu={(event) => openMenu(event, { sceneId: activeSceneId ?? undefined })}
       >
-        <span>▣</span>
-        <strong>UI Scene</strong>
-
-        <span
-          style={{
-            marginLeft: "auto",
-            color: "#60a5fa",
-            fontSize: 10,
-          }}
-        >
-          Drop for Root
-        </span>
+        {roots.map((element) => renderElement(element, 0))}
+        {elements.filter((element) => !visited.has(element.id)).map((element) => renderElement(element, 0))}
+        {elements.length === 0 && <p className="ui-hierarchy-empty">O'ng tugmani bosing</p>}
       </div>
 
-      {roots.map((element) => renderElement(element, 0))}
-
-      {elements
-        .filter((element) => !visited.has(element.id))
-        .map((element) => renderElement(element, 0))}
-
-      {elements.length === 0 && (
-        <p className="ui-hierarchy-empty">No elements yet.</p>
-      )}
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.target)} onClose={closeMenu} />}
     </aside>
   );
 }

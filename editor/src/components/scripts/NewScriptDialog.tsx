@@ -27,7 +27,7 @@ export default function NewScriptDialog() {
     if (!request || !newName.trim()) return;
 
     try {
-      const created = await writeNewScript(newName, request.extension);
+      const created = await writeNewScript(newName, request.extension, request.game);
       request.onCreated?.(created);
       setRequest(null);
     } catch (error) {

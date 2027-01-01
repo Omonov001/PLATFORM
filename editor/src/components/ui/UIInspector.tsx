@@ -1,6 +1,7 @@
 import type { UIElement } from "../../engine/ui/types";
 import ScriptsSection from "../scripts/ScriptsSection";
 import AssetImageSelect from "../build/AssetImageSelect";
+import ActionsSection from "./ActionsSection";
 
 type UIInspectorProps = {
   element: UIElement | null;
@@ -9,6 +10,10 @@ type UIInspectorProps = {
   onUpdate: (id: string, updates: Partial<UIElement>) => void;
 
   onOpenStyleEditor: () => void;
+
+  onCreatePrefab: (id: string) => void;
+  onDetachPrefab: (id: string) => void;
+  onDuplicatePrefab: (id: string) => void;
 };
 
 export default function UIInspector({
@@ -16,6 +21,9 @@ export default function UIInspector({
   elements,
   onUpdate,
   onOpenStyleEditor,
+  onCreatePrefab,
+  onDetachPrefab,
+  onDuplicatePrefab,
 }: UIInspectorProps) {
   if (!element) {
     return (
@@ -258,19 +266,50 @@ export default function UIInspector({
           <button
             type="button"
             onClick={onOpenStyleEditor}
-            style={{
-              width: "100%",
-              padding: "10px 12px",
-              border: "1px solid #3b82f6",
-              borderRadius: 7,
-              background: "#1d4ed8",
-              color: "#ffffff",
-              cursor: "pointer",
-              fontWeight: 600,
-            }}
+            style={{ width: "100%" }}
           >
             Open Style Editor →
           </button>
+        </div>
+      )}
+
+      {currentElement.type !== "scene" && (
+        <ActionsSection
+          element={currentElement}
+          elements={elements}
+          onChange={(actions) => updateElement({ actions })}
+        />
+      )}
+
+      {currentElement.type !== "scene" && (
+        <div className="ui-inspector-section">
+          <h4>Prefab</h4>
+
+          {currentElement.prefab?.root ? (
+            <>
+              <p style={{ color: "#94a3b8", fontSize: 11 }}>
+                {elements.filter(
+                  (item) =>
+                    item.prefab?.root && item.prefab.id === currentElement.prefab?.id,
+                ).length}{" "}
+                ta nusxa. Bittasini o'zgartirsangiz, hammasi o'zgaradi.
+              </p>
+              <button type="button" onClick={() => onDuplicatePrefab(currentElement.id)}>
+                + Yana nusxa
+              </button>{" "}
+              <button type="button" onClick={() => onDetachPrefab(currentElement.id)}>
+                Bog'lanishni uzish
+              </button>
+            </>
+          ) : currentElement.prefab ? (
+            <p style={{ color: "#94a3b8", fontSize: 11 }}>
+              Bu element prefab ichida: o'zgarish barcha nusxalarga tushadi.
+            </p>
+          ) : (
+            <button type="button" onClick={() => onCreatePrefab(currentElement.id)}>
+              Prefab qilish
+            </button>
+          )}
         </div>
       )}
 

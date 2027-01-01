@@ -1,3 +1,5 @@
+import type { Game2D } from "../game/types";
+
 export type UIElementType =
   | "scene"
   | "link"
@@ -54,7 +56,29 @@ export type UIElementStyleRules = {
   animation?: UIElementStyles;
 };
 
+/** Kodsiz "On Click" amali. */
+export type UIActionType =
+  | "scene"
+  | "show"
+  | "hide"
+  | "toggle"
+  | "color"
+  | "background"
+  | "text"
+  | "sound";
+
+export type UIAction = {
+  type: UIActionType;
+  /** Sahna yoki element id'si. */
+  target: string;
+  /** Rang, matn yoki ovoz fayli. */
+  value: string;
+};
+
 export type UIElement = {
+  /** Sahna 2D o'yin bo'lsa. */
+  game?: Game2D;
+
   id: string;
   type: UIElementType;
   name: string;
@@ -68,6 +92,11 @@ export type UIElement = {
 
   /** Assets ichidagi script fayllar nomi (.ts / .js). */
   scripts?: string[];
+
+  actions?: UIAction[];
+
+  /** Prefab nusxasining qismi bo'lsa. */
+  prefab?: { id: string; node: string; root: boolean };
 
   styles: UIElementStyles;
 

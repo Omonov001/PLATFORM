@@ -12,6 +12,15 @@ element.addEventListener("click", () => {
 });
 `;
 
+const GAME_TEMPLATE = `// game - shu 2D sahna. Obyektni nomi bilan topasiz.
+game.update(() => {
+  const obyekt = game.find("Square");
+  if (!obyekt) return;
+  if (game.key("ArrowRight")) obyekt.x += 4;
+  if (game.key("ArrowLeft")) obyekt.x -= 4;
+});
+`;
+
 export function isScript(name: string): boolean {
   return /\.(ts|js)$/i.test(name);
 }
@@ -29,6 +38,8 @@ export const NEW_SCRIPT = "platform-new-script";
 
 export type NewScriptRequest = {
   extension: "ts" | "js";
+  /** 2D sahna uchun boshqa namuna yoziladi. */
+  game?: boolean;
   onCreated?: (name: string) => void;
 };
 
@@ -38,10 +49,10 @@ export function createScript(request: NewScriptRequest) {
 }
 
 /** Script faylini yaratadi va muharrirda ochadi. */
-export async function writeNewScript(input: string, extension: "ts" | "js") {
+export async function writeNewScript(input: string, extension: "ts" | "js", game = false) {
   const name = `${input.trim().replace(/\.(ts|js)$/i, "")}.${extension}`;
 
-  await invoke("create_script", { name, content: TEMPLATE });
+  await invoke("create_script", { name, content: game ? GAME_TEMPLATE : TEMPLATE });
 
   window.dispatchEvent(new Event(ASSETS_CHANGED));
   editScript(name);

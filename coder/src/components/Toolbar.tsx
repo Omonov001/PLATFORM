@@ -8,6 +8,7 @@ type Props = {
   onToggleTerminal: () => void;
   onToggleWordWrap: () => void;
   onSave: () => void;
+  onRun: () => void;
 };
 
 export default function Toolbar({
@@ -20,6 +21,7 @@ export default function Toolbar({
   onToggleTerminal,
   onToggleWordWrap,
   onSave,
+  onRun,
 }: Props) {
   return (
     <div className="main-toolbar">
@@ -65,7 +67,12 @@ export default function Toolbar({
           {isSaving ? "Saving..." : "Save"}
         </button>
 
-        <button className="run-button" title="Run is not connected yet">
+        <button
+          className="run-button"
+          onClick={onRun}
+          disabled={!hasProject}
+          title="Faylni terminalda ishga tushirish (F5)"
+        >
           <span>▶</span> Run
         </button>
       </div>

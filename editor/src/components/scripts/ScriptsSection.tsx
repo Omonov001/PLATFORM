@@ -10,10 +10,11 @@ import {
 type Props = {
   scripts: string[];
   onChange: (scripts: string[]) => void;
+  game?: boolean;
 };
 
 /** Inspector ichidagi "Scripts" bo'limi. */
-export default function ScriptsSection({ scripts, onChange }: Props) {
+export default function ScriptsSection({ scripts, onChange, game }: Props) {
   const [available, setAvailable] = useState<string[]>([]);
 
   useEffect(() => {
@@ -29,6 +30,7 @@ export default function ScriptsSection({ scripts, onChange }: Props) {
   function createAndAttach(extension: "ts" | "js") {
     createScript({
       extension,
+      game,
       onCreated: (name) => onChange([...scripts, name]),
     });
   }

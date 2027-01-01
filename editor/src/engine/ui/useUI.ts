@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import type { UIElement, UIElementType } from "./types";
+import { makePrefab, remapActions, syncPrefabs, unlinkPrefab } from "./prefab";
 
 import {
   cloneStyleRules,
@@ -229,8 +230,9 @@ export function useUI() {
   const commit = useCallback(
     (nextElements: UIElement[]) => {
       const current = elementsRef.current;
+      const synced = syncPrefabs(current, nextElements);
 
-      if (JSON.stringify(current) === JSON.stringify(nextElements)) {
+      if (JSON.stringify(current) === JSON.stringify(synced)) {
         return;
       }
 
@@ -240,7 +242,7 @@ export function useUI() {
 
       futureRef.current = [];
 
-      const snapshot = cloneElements(nextElements);
+      const snapshot = cloneElements(synced);
 
       elementsRef.current = snapshot;
       setElementsState(snapshot);
@@ -532,6 +534,7 @@ export function useUI() {
 
       styles: { ...element.styles },
       styleRules: cloneStyleRules(element.styleRules),
+      actions: remapActions(element, idMap),
     }));
 
     let updated = [...current, ...pastedElements];
@@ -553,8 +556,45 @@ export function useUI() {
     return newRootId;
   }
 
+  function createPrefab(id: string) {
+    commit(makePrefab(elementsRef.current, id));
+  }
+
+  function detachPrefab(id: string) {
+    commit(unlinkPrefab(elementsRef.current, id));
+  }
+
+  /** Nusxa asl elementdan sal pastga-o'ngga qo'yiladi. */
+  function duplicatePrefab(id: string): string | null {
+    const previous = clipboardRef.current;
+
+    copyElement(id);
+    const pasted = pasteElement();
+    clipboardRef.current = previous;
+
+    const copy = elementsRef.current.find((element) => element.id === pasted);
+
+    if (copy) {
+      const shift = (value: string) => `${(parseFloat(value) || 0) + 20}px`;
+
+      updateElement(copy.id, {
+        styles: {
+          ...copy.styles,
+          position: copy.styles.position === "static" ? "relative" : copy.styles.position,
+          left: shift(copy.styles.left),
+          top: shift(copy.styles.top),
+        },
+      });
+    }
+
+    return pasted;
+  }
+
   return {
     elements,
+    createPrefab,
+    detachPrefab,
+    duplicatePrefab,
     setElements,
     addElement,
     appendElements,

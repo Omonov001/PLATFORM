@@ -394,7 +394,11 @@ fn save_ui_scene(
 
     let scene_path = project_path.join("ui.scene.json");
 
-    fs::write(&scene_path, data)
+    // Avval vaqtinchalik faylga: autosave paytida dastur yopilsa, sahna buzilmaydi
+    let temporary = project_path.join("ui.scene.json.tmp");
+
+    fs::write(&temporary, data)
+        .and_then(|_| fs::rename(&temporary, &scene_path))
         .map_err(|error| format!("Failed to save UI scene: {}", error))?;
 
     Ok(scene_path.to_string_lossy().to_string())

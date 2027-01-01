@@ -4,6 +4,24 @@ const path = require("path");
 
 const ROOT = path.resolve(__dirname, "..");
 
+// npm run build                  hammasi, tez rejimda
+// npm run build -- editor        faqat editor (yoki: coder, player, cpp) + launcher
+// npm run build -- --release     sekin, lekin kichik .exe va o'rnatuvchi (installer)
+const ARGS = process.argv.slice(2);
+const RELEASE = ARGS.includes("--release");
+const PARTS = ARGS.filter((arg) => !arg.startsWith("--"));
+const KNOWN = ["cpp", "editor", "coder", "player"];
+
+const wants = (part) => !PARTS.length || PARTS.includes(part);
+const BUNDLE = RELEASE ? [] : ["--no-bundle"];
+
+if (!RELEASE) {
+  // LTO va bitta codegen-unit build'ni eng ko'p sekinlashtiradi
+  process.env.CARGO_PROFILE_RELEASE_LTO = "false";
+  process.env.CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16";
+  process.env.CARGO_PROFILE_RELEASE_INCREMENTAL = "true";
+}
+
 function run(command, args, cwd) {
   console.log(`\n========== ${command} ${args.join(" ")} ==========\n`);
 
@@ -92,47 +110,59 @@ function main() {
   console.log("       PLATFORM BUILD SYSTEM");
   console.log("====================================");
 
-  // 1. C++ Backend
-  buildCpp("backend", path.join(ROOT, "back-end"));
+  const unknown = PARTS.find((part) => !KNOWN.includes(part));
 
-  // 2. C++ Controller
-  buildCpp("controller", path.join(ROOT, "controller"));
-
-  // 3. Editor
-  console.log("\nBuilding PLATFORM Editor...");
-
-  run("npm", ["run", "tauri", "--", "build"], path.join(ROOT, "editor"));
-
-  const editorExe = path.join(
-    ROOT,
-    "editor",
-    "src-tauri",
-    "target",
-    "release",
-    "editor.exe",
-  );
-
-  if (!fs.existsSync(editorExe)) {
-    throw new Error("Editor executable not found!");
+  if (unknown) {
+    throw new Error(`Noma'lum qism: ${unknown}. Bor qismlar: ${KNOWN.join(", ")}`);
   }
 
-  // PLATFORM Coder (launcher uni coder.exe nomi bilan qo'shib oladi)
-  console.log("\nBuilding PLATFORM Coder...");
+  const started = Date.now();
 
-  run("npm", ["run", "tauri", "--", "build", "--no-bundle"], path.join(ROOT, "coder"));
+  // 1. C++ Backend va Controller
+  if (wants("cpp")) {
+    buildCpp("backend", path.join(ROOT, "back-end"));
+    buildCpp("controller", path.join(ROOT, "controller"));
+  }
 
-  // Tayyor player: foydalanuvchi ilovalari shundan nusxalanadi
-  console.log("\nBuilding PLATFORM Player...");
+  // 2. Editor
+  if (wants("editor")) {
+    console.log("\nBuilding PLATFORM Editor...");
 
-  run("cargo", ["build", "--release"], path.join(ROOT, "editor", "player"));
+    run("npm", ["run", "tauri", "--", "build", ...BUNDLE], path.join(ROOT, "editor"));
 
-  // 4. Main PLATFORM Launcher
+    const editorExe = path.join(ROOT, "editor", "src-tauri", "target", "release", "editor.exe");
+
+    if (!fs.existsSync(editorExe)) {
+      throw new Error("Editor executable not found!");
+    }
+  }
+
+  // 3. PLATFORM Coder (launcher uni coder.exe nomi bilan qo'shib oladi)
+  if (wants("coder")) {
+    console.log("\nBuilding PLATFORM Coder...");
+
+    // Yangi paketlar (terminal) o'rnatilgan bo'lsin
+    run("npm", ["install"], path.join(ROOT, "coder"));
+    run("npm", ["run", "tauri", "--", "build", "--no-bundle"], path.join(ROOT, "coder"));
+  }
+
+  // 4. Tayyor player: foydalanuvchi ilovalari shundan nusxalanadi
+  if (wants("player")) {
+    console.log("\nBuilding PLATFORM Player...");
+
+    run("cargo", ["build", "--release"], path.join(ROOT, "editor", "player"));
+  }
+
+  // 5. Launcher har safar: yangi .exe fayllarni o'z yoniga nusxalaydi
   console.log("\nBuilding PLATFORM Launcher...");
 
-  run("npm", ["run", "tauri", "--", "build"], ROOT);
+  run("npm", ["run", "tauri", "--", "build", ...BUNDLE], ROOT);
+
+  const seconds = Math.round((Date.now() - started) / 1000);
 
   console.log("\n====================================");
   console.log("       PLATFORM BUILD SUCCESS!");
+  console.log(`       Vaqt: ${Math.floor(seconds / 60)} daq ${seconds % 60} son`);
   console.log("====================================");
 }
 

@@ -1,4 +1,6 @@
 
+mod terminal;
+
 use serde::Serialize;
 use std::{
     fs,
@@ -126,7 +128,7 @@ fn get_language(extension: &str) -> String {
 fn ignored_directory(name: &str) -> bool {
     matches!(
         name,
-        ".git" | "node_modules" | "target" | "dist" | ".next" | "build" | "out"
+        ".git" | "node_modules" | "target" | "dist" | ".next" | "build" | "out" | ".cache"
     )
 }
 
@@ -372,10 +374,67 @@ fn delete_project_entry(
     }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Match {
+    path: String,
+    line: usize,
+    column: usize,
+    text: String,
+}
+
+/// Loyihadagi barcha matn fayllardan qidirish (katta-kichik harf farqsiz).
+#[tauri::command]
+async fn search_project(root: String, query: String) -> Result<Vec<Match>, String> {
+    const LIMIT: usize = 500;
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = get_project_root(&root)?;
+        let needle = query.to_lowercase();
+        let mut matches = Vec::new();
+
+        if needle.is_empty() {
+            return Ok(matches);
+        }
+
+        let mut files = Vec::new();
+        collect_files(&root, &root, &mut files)?;
+
+        for file in files.iter().filter(|f| !f.is_folder && f.size < 1_000_000) {
+            // Binar fayllar UTF-8 emas, o'tkazib yuboriladi
+            let Ok(content) = fs::read_to_string(root.join(&file.path)) else {
+                continue;
+            };
+
+            for (index, line) in content.lines().enumerate() {
+                let lower = line.to_lowercase();
+
+                if let Some(at) = lower.find(&needle) {
+                    matches.push(Match {
+                        path: file.path.clone(),
+                        line: index + 1,
+                        column: lower[..at].chars().map(char::len_utf16).sum::<usize>() + 1,
+                        text: line.trim().chars().take(200).collect(),
+                    });
+
+                    if matches.len() >= LIMIT {
+                        return Ok(matches);
+                    }
+                }
+            }
+        }
+
+        Ok(matches)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(terminal::Terminals::default())
         .invoke_handler(tauri::generate_handler![
             get_launch_args,
             list_project_files,
@@ -384,8 +443,19 @@ pub fn run() {
             create_project_file,
             create_project_folder,
             rename_project_entry,
-            delete_project_entry
+            delete_project_entry,
+            search_project,
+            terminal::list_shells,
+            terminal::terminal_open,
+            terminal::terminal_write,
+            terminal::terminal_resize,
+            terminal::terminal_close
         ])
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                terminal::close_all(&tauri::Manager::state::<terminal::Terminals>(window));
+            }
+        })
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(

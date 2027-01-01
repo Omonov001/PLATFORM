@@ -923,3 +923,13 @@
 .ui-inspector-panel-content::-webkit-scrollbar-corner {
   background: #131822;
 }
+
+.ui-inspector-section select,
+.ui-inspector-section input[placeholder] {
+  background: #0d131d;
+  color: #e2e8f0;
+  border: 1px solid #303d50;
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+

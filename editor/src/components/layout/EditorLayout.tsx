@@ -3,10 +3,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import { useUI } from "../../engine/ui/useUI";
-import type { UIElement, UIElementType } from "../../engine/ui/types";
+import type { UIElement } from "../../engine/ui/types";
 import type { Project } from "../../engine/scene/type";
 
-import UIHierarchy from "../ui/UIHierarchy";
+import UIHierarchy, { type HierarchyActions, type Target } from "../ui/UIHierarchy";
+import ContextMenu, { type MenuItem } from "../common/ContextMenu";
+import Icon from "../common/Icon";
 import UIInspector from "../ui/UIInspector";
 import StyleEditor from "../ui/StyleEditor";
 import ProjectPicker from "../project/ProjectPicker";
@@ -16,14 +18,17 @@ import EditorWorkspace from "./EditorWorkspace";
 import NewScriptDialog from "../scripts/NewScriptDialog";
 import { loadScriptSources } from "../../engine/scripts/scriptFiles";
 import BuildSettingsDialog from "../build/BuildSettingsDialog";
-import TemplatesMenu from "../build/TemplatesMenu";
+import { templateItems } from "../build/templateItems";
+import GameInspector from "../game/GameInspector";
+import { createGame, createObject, KINDS } from "../../engine/game/types";
+import type { Game2D, GameObject } from "../../engine/game/types";
 import {
   exportBuild,
   type BuildSettings,
 } from "../../engine/build/buildSettings";
 
 import "./UIBuilder.css";
-import ElementToolbar from "../../engine/ui/ElementToolbar";
+import "./theme.css";
 
 type EditorLayoutProps = {
   projectName: string;
@@ -54,7 +59,7 @@ export default function EditorLayout({
   const [isBuilding, setIsBuilding] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
 
-  const [fileMenuOpen, setFileMenuOpen] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [projectsLoading, setProjectsLoading] = useState(false);
 
@@ -68,10 +73,16 @@ export default function EditorLayout({
 
   const logsEndRef = useRef<HTMLDivElement>(null);
 
+  // Diskdagi holat. null: sahna hali yuklanmagan, autosave mumkin emas
+  const savedRef = useRef<string | null>(null);
+
   const scenes = useMemo(
     () => ui.elements.filter((element) => element.type === "scene"),
     [ui.elements],
   );
+
+  const [gameObjectId, setGameObjectId] = useState<string | null>(null);
+  const gameScene = scenes.find((scene) => scene.id === activeSceneId && scene.game);
 
   const selectedElement =
     ui.elements.find((element) => element.id === selectedId) ?? null;
@@ -147,6 +158,7 @@ export default function EditorLayout({
 
     async function loadScene() {
       try {
+        savedRef.current = null;
         ui.setElements([]);
         setSelectedId(null);
         setActiveSceneId(null);
@@ -156,7 +168,12 @@ export default function EditorLayout({
 
         const data = await invoke<string | null>("load_ui_scene");
 
-        if (!active || !data) return;
+        if (!active) return;
+
+        if (!data) {
+          savedRef.current = "[]";
+          return;
+        }
 
         const parsed: unknown = JSON.parse(data);
 
@@ -167,6 +184,7 @@ export default function EditorLayout({
         const loadedElements = parsed as UIElement[];
 
         ui.setElements(loadedElements);
+        savedRef.current = JSON.stringify(loadedElements, null, 2);
 
         const firstScene = loadedElements.find(
           (element) => element.type === "scene",
@@ -204,6 +222,7 @@ export default function EditorLayout({
       const data = JSON.stringify(ui.elements, null, 2);
 
       await invoke<string>("save_ui_scene", { data });
+      savedRef.current = data;
 
       setSaveMessage("Saved");
     } catch (error) {
@@ -213,6 +232,27 @@ export default function EditorLayout({
       setIsSaving(false);
     }
   }
+
+  // Autosave: o'zgarishdan 1 soniya keyin
+  useEffect(() => {
+    if (savedRef.current === null) return;
+
+    const data = JSON.stringify(ui.elements, null, 2);
+    if (data === savedRef.current) return;
+
+    const timer = window.setTimeout(async () => {
+      try {
+        await invoke<string>("save_ui_scene", { data });
+        savedRef.current = data;
+        setSaveMessage("Autosaved");
+      } catch (error) {
+        console.error("Autosave failed:", error);
+        setSaveMessage("Autosave failed");
+      }
+    }, 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [ui.elements]);
 
   // Build
   async function buildProject(settings: BuildSettings, run: boolean) {
@@ -291,120 +331,310 @@ export default function EditorLayout({
     setBuildPath("");
   }
 
-  // Keyboard shortcuts
+  // ===== Hierarchy amallari =====
+  const objectClipboard = useRef<GameObject | null>(null);
+
+  const sceneOf = (id: string | null | undefined) => {
+    let element = ui.elements.find((item) => item.id === id);
+    while (element && element.type !== "scene") {
+      const parentId: string | null = element.parentId;
+      element = ui.elements.find((item) => item.id === parentId);
+    }
+    return element;
+  };
+
+  const ownerOf = (objectId: string) =>
+    scenes.find((scene) => scene.game?.objects.some((object) => object.id === objectId));
+
+  function selectElement(id: string | null) {
+    setSelectedId(id);
+    setGameObjectId(null);
+    const scene = sceneOf(id);
+    if (scene) setActiveSceneId(scene.id);
+  }
+
+  function selectObject(sceneId: string, objectId: string | null) {
+    setActiveSceneId(sceneId);
+    setSelectedId(objectId ? sceneId : null);
+    setGameObjectId(objectId);
+    setRightPanelTab("inspector");
+  }
+
+  function changeGame(sceneId: string, game: Game2D) {
+    if (isBuilding) return;
+    ui.updateElement(sceneId, { game });
+    setSaveMessage("");
+  }
+
+  function addScene(is2D: boolean) {
+    const count = scenes.filter((item) => Boolean(item.game) === is2D).length + 1;
+    const scene = ui.addElement("scene", null);
+    ui.updateElement(scene.id, {
+      name: is2D ? `Level ${count}` : `Scene ${count}`,
+      ...(is2D ? { game: createGame() } : {}),
+    });
+    selectElement(null);
+    setActiveSceneId(scene.id);
+    setSelectedId(scene.id);
+    setRightPanelTab("inspector");
+    return scene.id;
+  }
+
+  function uniqueName(game: Game2D, base: string) {
+    const root = base.replace(/ \(\d+\)$/, "");
+    let name = root;
+    for (let i = 1; game.objects.some((item) => item.name === name); i++) name = `${root} (${i})`;
+    return name;
+  }
+
+  // 2D obyekt qo'shilsa, UI sahna 2D sahnaga aylanadi (UI uning ustida qoladi)
+  function insertObject(sceneId: string | undefined, build: (game: Game2D) => GameObject) {
+    if (isBuilding || isPlaying) return;
+
+    let scene = scenes.find((item) => item.id === (sceneId ?? activeSceneId));
+    const id = scene?.id ?? addScene(true);
+    const game = scene?.game ?? createGame();
+    const object = build(game);
+
+    changeGame(id, { ...game, objects: [...game.objects, object] });
+    selectObject(id, object.id);
+  }
+
+  function findObject(objectId: string | null | undefined) {
+    if (!objectId) return null;
+    const scene = ownerOf(objectId);
+    const object = scene?.game?.objects.find((item) => item.id === objectId);
+    return scene && object ? { scene, game: scene.game!, object } : null;
+  }
+
+  const copyObject = (object: GameObject, x = object.x + 20, y = object.y + 20) => (game: Game2D) => ({
+    ...object,
+    id: crypto.randomUUID(),
+    name: uniqueName(game, object.name),
+    x,
+    y,
+  });
+
+  const actions: HierarchyActions = {
+    addObject: (kind, preset, sceneId) =>
+      insertObject(sceneId, (game) => {
+        const label = preset === "ground" ? "Ground" : preset === "dynamic" ? "Body" : KINDS.find((item) => item.kind === kind)!.label;
+        const object = createObject(kind, uniqueName(game, label), 0, 0);
+        if (preset === "ground") Object.assign(object, { w: 400, h: 30, color: "#64748b", body: "solid" });
+        if (preset === "dynamic") object.body = "dynamic";
+        const shift = (game.objects.length % 8) * 20;
+        object.x = Math.round((game.viewWidth - object.w) / 20) * 10 + shift;
+        object.y = preset === "ground" ? game.viewHeight - 60 : Math.round((game.viewHeight - object.h) / 20) * 10 + shift;
+        return object;
+      }),
+
+    addElement: (type, target) => {
+      if (isBuilding || isPlaying) return;
+
+      let parent = ui.elements.find((item) => item.id === target.elementId);
+      // Bu elementlar ichiga bola qo'shilmaydi
+      while (parent && ["input", "img", "link"].includes(parent.type)) {
+        const parentId: string | null = parent.parentId;
+        parent = ui.elements.find((item) => item.id === parentId);
+      }
+
+      const scene = sceneOf(parent?.id) ?? scenes.find((item) => item.id === (target.sceneId ?? activeSceneId));
+      const parentId = parent?.id ?? scene?.id ?? addScene(false);
+      const element = ui.addElement(type, parentId);
+      // O'yin foni qorong'i: matn ko'rinsin
+      if (scene?.game) {
+        const button = { backgroundColor: "#2563eb", padding: "8px 18px", borderRadius: "4px", display: "inline-block", margin: "12px" };
+        ui.updateElement(element.id, {
+          styles: { ...element.styles, color: "#ffffff", ...(type === "button" ? button : {}) },
+        });
+      }
+
+      selectElement(element.id);
+      if (scene) setActiveSceneId(scene.id);
+      setRightPanelTab("inspector");
+      setSaveMessage("");
+    },
+
+    addScene: (is2D) => {
+      if (!isBuilding && !isPlaying) addScene(is2D);
+    },
+
+    rename: (target, name) => {
+      const found = findObject(target.objectId);
+      if (found) {
+        changeGame(found.scene.id, {
+          ...found.game,
+          objects: found.game.objects.map((item) => (item.id === found.object.id ? { ...item, name } : item)),
+        });
+      } else if (target.elementId) {
+        ui.updateElement(target.elementId, { name });
+      }
+    },
+
+    duplicate: (target) => {
+      const found = findObject(target.objectId);
+      if (found) {
+        insertObject(found.scene.id, copyObject(found.object));
+      } else if (target.elementId) {
+        const copy = ui.duplicatePrefab(target.elementId);
+        if (copy) selectElement(copy);
+      }
+    },
+
+    copy: (target) => {
+      const found = findObject(target.objectId);
+      objectClipboard.current = found?.object ?? null;
+      if (!found && target.elementId) ui.copyElement(target.elementId);
+    },
+
+    paste: () => {
+      const object = objectClipboard.current;
+      if (object) {
+        insertObject(undefined, copyObject(object));
+        return;
+      }
+      const pasted = ui.pasteElement();
+      if (pasted) selectElement(pasted);
+      setSaveMessage("");
+    },
+
+    remove: (target) => {
+      if (isBuilding || isPlaying) return;
+      const found = findObject(target.objectId);
+      if (found) {
+        changeGame(found.scene.id, {
+          ...found.game,
+          objects: found.game.objects.filter((item) => item.id !== found.object.id),
+        });
+        setGameObjectId(null);
+        setSelectedId(null);
+      } else if (target.elementId) {
+        removeElement(target.elementId);
+      }
+    },
+
+    reorder: (sceneId, objectId, toIndex) => {
+      const game = scenes.find((item) => item.id === sceneId)?.game;
+      const object = game?.objects.find((item) => item.id === objectId);
+      if (!game || !object) return;
+      const objects = game.objects.filter((item) => item !== object);
+      objects.splice(toIndex, 0, object);
+      changeGame(sceneId, { ...game, objects });
+    },
+  };
+
+  const currentTarget = (): Target =>
+    gameObjectId ? { objectId: gameObjectId } : { elementId: selectedId ?? undefined };
+
+  function moveObject(dx: number, dy: number) {
+    const found = findObject(gameObjectId);
+    if (!found) return;
+    changeGame(found.scene.id, {
+      ...found.game,
+      objects: found.game.objects.map((item) =>
+        item.id === found.object.id ? { ...item, x: item.x + dx, y: item.y + dy } : item,
+      ),
+    });
+  }
+
+  function undo() {
+    if (isBuilding) return;
+    ui.undo();
+    setSaveMessage("");
+  }
+
+  function redo() {
+    if (isBuilding) return;
+    ui.redo();
+    setSaveMessage("");
+  }
+
+  function openFileMenu(box: DOMRect) {
+    setMenu({
+      x: box.left,
+      y: box.bottom + 2,
+      items: [
+        { label: projectsLoading ? "Loading..." : "Open Project...", onClick: () => void showProjects() },
+        {
+          label: "New from Template",
+          disabled: isPlaying,
+          children: templateItems((added) => {
+            ui.appendElements(added);
+            setActiveSceneId(added[0].id);
+            selectElement(null);
+            setSaveMessage("");
+          }),
+        },
+        "-",
+        { label: "Save", shortcut: "Ctrl+S", onClick: () => void saveProject() },
+        { label: "Build Settings...", onClick: () => setBuildSettingsOpen(true) },
+      ],
+    });
+  }
+
+  function openEditMenu(box: DOMRect) {
+    const none = isPlaying || (!gameObjectId && !selectedId);
+    setMenu({
+      x: box.left,
+      y: box.bottom + 2,
+      items: [
+        { label: "Undo", shortcut: "Ctrl+Z", disabled: !ui.canUndo, onClick: undo },
+        { label: "Redo", shortcut: "Ctrl+Y", disabled: !ui.canRedo, onClick: redo },
+        "-",
+        { label: "Duplicate", shortcut: "Ctrl+D", disabled: none, onClick: () => actions.duplicate(currentTarget()) },
+        { label: "Delete", shortcut: "Del", disabled: none, onClick: () => actions.remove(currentTarget()) },
+      ],
+    });
+  }
+
+  // Klaviatura. Har renderda yangilanadi: eski holatni ushlab qolmaydi
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
-
       const isTyping =
-        target?.isContentEditable ||
-        target?.tagName === "INPUT" ||
-        target?.tagName === "TEXTAREA" ||
-        target?.tagName === "SELECT";
-
-      if (isBuilding) {
-        if (
-          (event.ctrlKey || event.metaKey) &&
-          event.key.toLowerCase() !== "s"
-        ) {
-          event.preventDefault();
-        }
-
-        return;
-      }
-
+        target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName ?? "");
       const modifier = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
 
       if (modifier && key === "s") {
         event.preventDefault();
+        if (!isTyping) void saveProject();
+        return;
+      }
+      if (isTyping || isBuilding || isPlaying) return;
 
-        if (!isTyping) {
-          void saveProject();
-        }
+      const run = (action: () => void) => {
+        event.preventDefault();
+        action();
+      };
+      const selection = currentTarget();
+      const selected = Boolean(selection.objectId || selection.elementId);
 
+      if (!modifier) {
+        const arrow = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[key];
+        const step = event.shiftKey ? 10 : 1;
+        if ((key === "delete" || key === "backspace") && selected) run(() => actions.remove(selection));
+        else if (arrow && gameObjectId) run(() => moveObject(arrow[0] * step, arrow[1] * step));
         return;
       }
 
-      if (isTyping || !modifier) return;
-
-      // Play Mode'da editor shortcutlari ishlamasin
-      if (isPlaying) return;
-
-      // CTRL + C — COPY
-      if (key === "c") {
-        if (!selectedId) return;
-
-        event.preventDefault();
-        ui.copyElement(selectedId);
-        return;
-      }
-
-      // CTRL + X — CUT
-      if (key === "x") {
-        if (!selectedId) return;
-
-        event.preventDefault();
-        ui.cutElement(selectedId);
-        setSelectedId(null);
-        setSaveMessage("");
-        return;
-      }
-
-      // CTRL + V — PASTE
-      if (key === "v") {
-        event.preventDefault();
-
-        const pastedId = ui.pasteElement();
-
-        if (pastedId) {
-          setSelectedId(pastedId);
-          setSaveMessage("");
-        }
-
-        return;
-      }
-
-      // CTRL + SHIFT + Z — REDO
-      if (key === "z" && event.shiftKey) {
-        event.preventDefault();
-        ui.redo();
-        setSaveMessage("");
-        return;
-      }
-
-      // CTRL + Z — UNDO
-      if (key === "z") {
-        event.preventDefault();
-        ui.undo();
-        setSaveMessage("");
-        return;
-      }
-
-      // CTRL + Y — REDO
-      if (key === "y") {
-        event.preventDefault();
-        ui.redo();
-        setSaveMessage("");
+      if (key === "z" && event.shiftKey) run(redo);
+      else if (key === "z") run(undo);
+      else if (key === "y") run(redo);
+      else if (key === "v") run(actions.paste);
+      else if (key === "d" && selected) run(() => actions.duplicate(selection));
+      else if (key === "c" && selected) run(() => actions.copy(selection));
+      else if (key === "x" && selected && sceneOf(selectedId)?.id !== selection.elementId) {
+        run(() => {
+          actions.copy(selection);
+          actions.remove(selection);
+        });
       }
     }
 
     window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [
-    ui.undo,
-    ui.redo,
-    ui.copyElement,
-    ui.cutElement,
-    ui.pasteElement,
-    isBuilding,
-    isSaving,
-    isPlaying,
-    selectedId,
-  ]);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  });
 
   // Projects
   async function showProjects() {
@@ -416,27 +646,11 @@ export default function EditorLayout({
       await onRefreshProjects();
 
       setProjectsOpen(true);
-      setFileMenuOpen(false);
     } catch (error) {
       console.error("Failed to load projects:", error);
     } finally {
       setProjectsLoading(false);
     }
-  }
-
-  // Element qo'shish
-  function addElement(type: UIElementType, parentId: string | null) {
-    if (isBuilding) return;
-
-    const element = ui.addElement(type, parentId);
-
-    setSelectedId(element.id);
-
-    if (type === "scene") {
-      setActiveSceneId(element.id);
-    }
-
-    setSaveMessage("");
   }
 
   // Element o'chirish
@@ -471,79 +685,41 @@ export default function EditorLayout({
     setRightPanelTab("style");
   }
 
+  // 2D sahnada UI element tanlansa UI inspektori chiqadi
+  const showGameInspector =
+    Boolean(gameScene) &&
+    (Boolean(gameObjectId) || !selectedElement || selectedElement.id === gameScene?.id);
+
   return (
     <div className="editor">
       {/* TOP TOOLBAR */}
 
       <header className="toolbar">
-        <strong>PLATFORM</strong>
-
-        <span className="project-title">{projectName}</span>
-
-        <div className="file-menu-wrapper">
-          <button
-            onClick={() => setFileMenuOpen((open) => !open)}
-            disabled={isBuilding}
-          >
-            File ▾
+        <div className="pf-bar-side">
+          <strong>PLATFORM</strong>
+          <button type="button" className="pf-menubar" disabled={isBuilding} onClick={(e) => openFileMenu(e.currentTarget.getBoundingClientRect())}>
+            File
           </button>
-
-          {fileMenuOpen && (
-            <div className="file-dropdown">
-              <button
-                onClick={() => void showProjects()}
-                disabled={projectsLoading || isBuilding}
-              >
-                {projectsLoading ? "Loading..." : "Projects"}
-              </button>
-
-              <button
-                onClick={() => {
-                  setFileMenuOpen(false);
-                  setBuildSettingsOpen(true);
-                }}
-                disabled={isBuilding}
-              >
-                {isBuilding ? "Building..." : "Build Settings..."}
-              </button>
-            </div>
-          )}
+          <button type="button" className="pf-menubar" disabled={isBuilding} onClick={(e) => openEditMenu(e.currentTarget.getBoundingClientRect())}>
+            Edit
+          </button>
         </div>
 
         <button
-          onClick={() => void saveProject()}
-          disabled={isSaving || isBuilding}
-        >
-          {isSaving ? "Saving..." : "Save"}
-        </button>
-
-        <span className="save-status">{saveMessage}</span>
-
-        <TemplatesMenu
-          disabled={isBuilding || isPlaying}
-          onAdd={(added) => {
-            ui.appendElements(added);
-            setActiveSceneId(added[0].id);
-            setSelectedId(null);
-            setSaveMessage("");
-          }}
-        />
-
-        <button disabled={isBuilding}>Edit</button>
-        <button disabled={isBuilding}>View</button>
-        <button disabled={isBuilding}>2D</button>
-
-        <button
+          type="button"
+          className={`pf-play${isPlaying ? " on" : ""}`}
           onClick={() => setIsPlaying((prev) => !prev)}
           disabled={isBuilding}
-          style={{
-            background: isPlaying ? "#7f1d1d" : "#166534",
-            color: "#fff",
-            border: "1px solid transparent",
-          }}
+          title={isPlaying ? "Stop" : "Play"}
+          aria-label={isPlaying ? "Stop" : "Play"}
         >
-          {isPlaying ? "■ Stop" : "▶ Play"}
+          <Icon name={isPlaying ? "stop" : "play"} size={13} />
         </button>
+
+        <div className="pf-bar-side end">
+          <span className="save-status">{isSaving ? "Saving..." : saveMessage}</span>
+          <span className="project-title">{projectName}</span>
+        </div>
       </header>
 
       {/* MAIN WORKSPACE */}
@@ -552,39 +728,43 @@ export default function EditorLayout({
         <UIHierarchy
           elements={ui.elements}
           selectedId={selectedId}
+          selectedObjectId={gameObjectId}
           activeSceneId={activeSceneId}
-          onSelect={setSelectedId}
-          onRemove={removeElement}
-          onActivateScene={activateScene}
+          disabled={isBuilding || isPlaying}
+          actions={actions}
+          onSelect={selectElement}
+          onSelectObject={selectObject}
           onMove={ui.moveElement}
         />
 
         <section className="ui-builder-center">
-          <ElementToolbar selectedId={selectedId} onAdd={addElement} />
-
           <EditorWorkspace
             elements={activeSceneElements}
             allElements={ui.elements}
             activeSceneId={activeSceneId}
             selectedId={selectedId}
-            onSelect={setSelectedId}
+            onSelect={(id) => {
+              setSelectedId(id);
+              if (id) setGameObjectId(null);
+            }}
             projectName={projectName}
             canUndo={ui.canUndo}
             canRedo={ui.canRedo}
-            onUndo={() => {
-              if (!isBuilding) {
-                ui.undo();
-                setSaveMessage("");
-              }
-            }}
-            onRedo={() => {
-              if (!isBuilding) {
-                ui.redo();
-                setSaveMessage("");
-              }
-            }}
+            onUndo={undo}
+            onRedo={redo}
             isPlaying={isPlaying}
+            onPlay={setIsPlaying}
             onNavigateScene={activateScene}
+            gameObjectId={gameObjectId}
+            onSelectObject={(id) => selectObject(activeSceneId!, id)}
+            onGameChange={changeGame}
+            onTransform={(id, styles) => {
+              const element = ui.elements.find((item) => item.id === id);
+              if (!element || isBuilding) return;
+
+              ui.updateElement(id, { styles: { ...element.styles, ...styles } });
+              setSaveMessage("");
+            }}
           />
         </section>
 
@@ -611,12 +791,26 @@ export default function EditorLayout({
           </div>
 
           <div className="ui-inspector-panel-content">
-            {rightPanelTab === "inspector" && (
+            {rightPanelTab === "inspector" && showGameInspector && gameScene && (
+              <GameInspector
+                scene={gameScene}
+                selectedId={gameObjectId}
+                onUpdate={ui.updateElement}
+              />
+            )}
+
+            {rightPanelTab === "inspector" && !showGameInspector && (
               <UIInspector
                 element={selectedElement}
                 elements={ui.elements}
                 onUpdate={ui.updateElement}
                 onOpenStyleEditor={openStyleEditor}
+                onCreatePrefab={ui.createPrefab}
+                onDetachPrefab={ui.detachPrefab}
+                onDuplicatePrefab={(id) => {
+                  const copy = ui.duplicatePrefab(id);
+                  if (copy) setSelectedId(copy);
+                }}
               />
             )}
 
@@ -636,6 +830,8 @@ export default function EditorLayout({
           </div>
         </div>
       </main>
+
+      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
 
       {/* ASSETS COMPONENT */}
 
@@ -660,8 +856,11 @@ export default function EditorLayout({
       {projectsOpen && (
         <ProjectPicker
           projects={projects}
-          onSelect={(project) => {
+          onSelect={async (project) => {
             setProjectsOpen(false);
+            // Loyiha almashishidan oldin kutayotgan o'zgarishlar saqlanadi
+            if (savedRef.current !== null) await saveProject();
+            savedRef.current = null;
             onSelectProject(project);
           }}
           onClose={() => setProjectsOpen(false)}

@@ -32,7 +32,10 @@ const languageMap: Record<string, string> = {
   env: "plaintext",
 };
 
-const textExtensions = new Set(Object.keys(languageMap));
+// Matn bo'lmagan fayllar; qolgan hammasi (.gitignore, Makefile...) ochiladi
+const binaryExtensions = new Set(
+  "png jpg jpeg gif webp ico bmp mp3 wav ogg mp4 webm zip rar 7z gz exe dll pdb o obj bin ttf otf woff woff2 pdf".split(" "),
+);
 
 export function getLanguage(path: string): string {
   const extension = path.split(".").pop()?.toLowerCase() ?? "";
@@ -41,12 +44,13 @@ export function getLanguage(path: string): string {
 
 export function isTextFile(path: string): boolean {
   const extension = path.split(".").pop()?.toLowerCase() ?? "";
-  return textExtensions.has(extension);
+  return !binaryExtensions.has(extension);
 }
 
 export function getFileIconLabel(language: string): string {
   if (language === "cpp" || language === "c") return "C++";
   if (language === "typescript") return "TS";
+  if (language === "plaintext") return "TXT";
   if (language === "javascript") return "JS";
   if (language === "python") return "PY";
   if (language === "rust") return "RS";

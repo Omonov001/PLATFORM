@@ -87,6 +87,17 @@ export function useProject() {
 
       if (!selected || Array.isArray(selected)) return;
 
+      if (
+        openFiles.some((file) => file.isDirty) &&
+        !(await showDialog(
+          "confirm",
+          "Saqlanmagan o'zgarishlar",
+          "Saqlanmagan fayllar bor. Saqlamasdan boshqa loyiha ochilsinmi?",
+        ))
+      ) {
+        return;
+      }
+
       const result = await invoke<ProjectFile[]>("list_project_files", {
         root: selected,
       });
@@ -108,7 +119,7 @@ export function useProject() {
     } catch (error) {
       await showError("Cannot Open Project", error);
     }
-  }, [showError]);
+  }, [showError, showDialog, openFiles]);
 
   const openFile = useCallback(
     async (fileId: string) => {
@@ -175,8 +186,8 @@ export function useProject() {
     [activeFileId],
   );
 
-  const saveActiveFile = useCallback(async () => {
-    if (!project || !activeFile || !activeFile.isDirty) return;
+  const saveFile = useCallback(async (activeFile: OpenProjectFile) => {
+    if (!project || !activeFile.isDirty) return;
 
     setIsSaving(true);
 
@@ -194,7 +205,8 @@ export function useProject() {
           file.id === activeFile.id
             ? {
                 ...file,
-                isDirty: false,
+                // Saqlash paytida yozilgan bo'lsa, hali "saqlanmagan"
+                isDirty: file.content !== activeFile.content,
                 size,
               }
             : file,
@@ -216,7 +228,51 @@ export function useProject() {
     } finally {
       setIsSaving(false);
     }
-  }, [project, activeFile, showError]);
+  }, [project, showError]);
+
+  const saveActiveFile = useCallback(async () => {
+    if (activeFile) await saveFile(activeFile);
+  }, [activeFile, saveFile]);
+
+  const saveAll = useCallback(async () => {
+    for (const file of openFiles) await saveFile(file);
+  }, [openFiles, saveFile]);
+
+  /** Terminal yoki boshqa dastur o'zgartirgan fayllarni qayta o'qiydi. */
+  const openFilesRef = useRef(openFiles);
+  openFilesRef.current = openFiles;
+
+  const reload = useCallback(async () => {
+    if (!project) return;
+
+    try {
+      await refreshFiles(project.root);
+    } catch (error) {
+      console.error(error);
+      return;
+    }
+
+    for (const file of openFilesRef.current) {
+      if (file.isDirty) continue;
+
+      try {
+        const content = await invoke<string>("read_project_file", {
+          root: project.root,
+          relativePath: file.path,
+        });
+
+        setOpenFiles((current) =>
+          current.map((item) =>
+            item.id === file.id && !item.isDirty && item.content !== content
+              ? { ...item, content }
+              : item,
+          ),
+        );
+      } catch {
+        // Fayl o'chirilgan: tabda qoladi, saqlansa qayta yaratiladi
+      }
+    }
+  }, [project, refreshFiles]);
 
   const createFile = useCallback(
     async (relativePath: string) => {
@@ -510,6 +566,8 @@ export function useProject() {
     openFile,
     updateContent,
     saveActiveFile,
+    saveAll,
+    reload,
     createFile,
     createFolder,
     renameEntry,

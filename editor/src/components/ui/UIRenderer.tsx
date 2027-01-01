@@ -1,7 +1,8 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import type { CSSProperties, ReactNode, MouseEvent } from "react";
 
 import type { UIElement } from "../../engine/ui/types";
+import SelectionOverlay, { type TransformHandler } from "./SelectionOverlay";
 
 import { getAllStyleProperties } from "../../engine/styles/styleManager";
 import { compileAllStyleRules } from "../../engine/styles/styleCompiler";
@@ -13,6 +14,7 @@ type UIRendererProps = {
   onSelect: (id: string) => void;
   onNavigateScene?: (sceneId: string) => void;
   isPlaying?: boolean;
+  onTransform?: TransformHandler;
 };
 
 const DEFAULT_STYLES = {
@@ -55,7 +57,9 @@ export default function UIRenderer({
   onSelect,
   onNavigateScene,
   isPlaying = false,
+  onTransform,
 }: UIRendererProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const elementsMap = useMemo(
     () => new Map(elements.map((element) => [element.id, element])),
     [elements],
@@ -233,6 +237,7 @@ export default function UIRenderer({
 
   return (
     <div
+      ref={containerRef}
       className={`ui-renderer ${isPlaying ? "ui-renderer-playing" : "ui-renderer-editing"}`}
       style={{
         position: "relative",
@@ -249,10 +254,19 @@ export default function UIRenderer({
         <div className="ui-renderer-empty">
           <span>＋</span>
           <h3>Your Scene is empty</h3>
-          <p>Add an element to start building.</p>
+          <p>Hierarchy oynasida o'ng tugmani bosing.</p>
         </div>
       ) : (
         rootElements.map((element) => renderElement(element, new Set<string>()))
+      )}
+
+      {!isPlaying && onTransform && (
+        <SelectionOverlay
+          containerRef={containerRef}
+          selectedId={selectedId}
+          onSelect={onSelect}
+          onTransform={onTransform}
+        />
       )}
     </div>
   );

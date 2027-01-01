@@ -1,4 +1,5 @@
-import Editor from "@monaco-editor/react";
+import { useEffect, useState } from "react";
+import Editor, { type OnMount } from "@monaco-editor/react";
 
 import type { OpenProjectFile } from "../types/project";
 import { getFileIconClass, getFileIconLabel } from "../utils/fileTypes";
@@ -6,7 +7,12 @@ import { getFileIconClass, getFileIconLabel } from "../utils/fileTypes";
 type Props = {
   files: OpenProjectFile[];
   activeFile: OpenProjectFile | null;
+  root: string;
   wordWrap: boolean;
+  fontSize: number;
+  minimap: boolean;
+  reveal: { fileId: string; line: number; column: number } | null;
+  onCursor: (line: number, column: number) => void;
   onOpenFile: (id: string) => void;
   onCloseFile: (id: string) => void;
   onChange: (value: string | undefined) => void;
@@ -15,11 +21,35 @@ type Props = {
 export default function EditorWorkspace({
   files,
   activeFile,
+  root,
   wordWrap,
+  fontSize,
+  minimap,
+  reveal,
+  onCursor,
   onOpenFile,
   onCloseFile,
   onChange,
 }: Props) {
+  const [editor, setEditor] = useState<Parameters<OnMount>[0] | null>(null);
+
+  const mount: OnMount = (instance) => {
+    setEditor(instance);
+    instance.onDidChangeCursorPosition((event) =>
+      onCursor(event.position.lineNumber, event.position.column),
+    );
+  };
+
+  // Qidiruv yoki xato bosilganda o'sha qatorga o'tadi
+  useEffect(() => {
+    if (!editor || !reveal || activeFile?.id !== reveal.fileId) return;
+
+    const position = { lineNumber: reveal.line, column: reveal.column };
+    editor.setPosition(position);
+    editor.revealPositionInCenter(position);
+    editor.focus();
+  }, [editor, reveal, activeFile?.id]);
+
   return (
     <>
       <div className="tabs">
@@ -62,14 +92,15 @@ export default function EditorWorkspace({
           <Editor
             height="100%"
             language={activeFile.language}
-            path={activeFile.path}
+            path={`${root}/${activeFile.path}`}
+            onMount={mount}
             value={activeFile.content}
             onChange={onChange}
             theme="vs-dark"
             options={{
               automaticLayout: true,
-              minimap: { enabled: true },
-              fontSize: 14,
+              minimap: { enabled: minimap },
+              fontSize,
               fontFamily: "Consolas, 'Courier New', monospace",
               fontLigatures: true,
               lineNumbers: "on",

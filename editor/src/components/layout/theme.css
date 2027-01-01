@@ -1,0 +1,144 @@
+/* PLATFORM editor mavzusi: ixcham, sokin, yengil (soya va animatsiya deyarli yo'q). */
+.editor, .pf-menu {
+  --bg: #17181b;
+  --panel: #1f2125;
+  --head: #25272c;
+  --field: #16171a;
+  --line: #101113;
+  --line-soft: #34373d;
+  --text: #d4d7dd;
+  --dim: #8a909b;
+  --accent: #4c8dff;
+  --select: #2c4a78;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-size: 12px;
+  color: var(--text);
+}
+.editor { background: var(--bg); }
+.pf-icon { flex: 0 0 auto; }
+
+.editor button, .pf-menu button { font-size: 12px; font-weight: 400; box-shadow: none; transition: none; }
+.editor button:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.editor input, .editor select, .editor textarea { font-size: 12px; }
+
+/* Yuqori panel */
+.editor .toolbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 36px; min-height: 36px; padding: 0 8px; gap: 8px; background: var(--head); border-bottom: 1px solid var(--line); }
+.editor .pf-bar-side { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.editor .pf-bar-side.end { justify-content: flex-end; gap: 10px; }
+.editor .toolbar strong { margin: 0 10px 0 2px; color: #fff; font-size: 11px; letter-spacing: 2px; }
+.editor .pf-menubar { height: 24px; padding: 0 9px; border: 0; border-radius: 3px; background: transparent; color: var(--text); }
+.editor .pf-menubar:hover:not(:disabled) { background: var(--line-soft); }
+.editor .project-title, .editor .save-status { margin: 0; color: var(--dim); font-size: 11px; }
+.editor .pf-play { display: grid; place-items: center; width: 40px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 3px; background: var(--line-soft); color: var(--text); }
+.editor .pf-play.on { background: var(--accent); color: #fff; }
+
+/* Menyu */
+.pf-menu { position: fixed; z-index: 100000; min-width: 188px; padding: 4px; background: #26282d; border: 1px solid #0c0d0f; border-radius: 6px; box-shadow: 0 8px 24px #0007; user-select: none; }
+.pf-menu button { display: flex; align-items: center; gap: 16px; width: 100%; height: 25px; padding: 0 8px; border: 0; border-radius: 3px; background: transparent; color: var(--text); text-align: left; cursor: default; }
+.pf-menu button span { flex: 1; white-space: nowrap; }
+.pf-menu button kbd { color: var(--dim); font: 11px Inter, sans-serif; }
+.pf-menu button:hover:not(:disabled), .pf-menu button.open { background: var(--accent); color: #fff; }
+.pf-menu button:hover:not(:disabled) kbd { color: #fff; }
+.pf-menu button:disabled { opacity: 0.38; }
+.pf-menu-line { height: 1px; margin: 4px 6px; background: var(--line-soft); }
+
+/* Umumiy maydon */
+.editor .ui-builder-workspace { grid-template-columns: 228px minmax(0, 1fr) auto; gap: 1px; background: var(--line); }
+.editor .pf-panel-title { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; height: 28px; padding: 0 6px 0 10px; background: var(--head); border-bottom: 1px solid var(--line); color: var(--text); font-size: 11px; font-weight: 600; }
+.editor .pf-panel-title button { display: flex; align-items: center; height: 20px; padding: 0 6px; border: 0; border-radius: 3px; background: transparent; color: var(--dim); font-size: 11px; }
+.editor .pf-panel-title button:hover:not(:disabled) { background: var(--line-soft); color: #fff; }
+.editor .pf-actions { display: flex; gap: 2px; }
+
+/* Hierarchy */
+.editor .ui-hierarchy { display: flex; flex-direction: column; width: 228px; padding: 0; overflow: hidden; background: var(--panel); }
+.editor .pf-tree { flex: 1; min-height: 0; padding: 3px 0 24px; overflow: auto; user-select: none; }
+.editor .pf-node { display: flex; align-items: center; gap: 5px; height: 22px; padding-right: 8px; border-top: 1px solid transparent; border-bottom: 1px solid transparent; white-space: nowrap; cursor: default; touch-action: none; color: var(--text); }
+.editor .pf-node:hover { background: #2a2d33; }
+.editor .pf-node > .pf-icon { color: var(--dim); }
+.editor .pf-node.pf-scene { font-weight: 600; }
+.editor .pf-node.current > .pf-icon { color: var(--accent); }
+.editor .pf-node.selected { background: var(--select); color: #fff; }
+.editor .pf-node.selected .pf-icon { color: #fff; }
+.editor .pf-node.dim { opacity: 0.45; }
+.editor .pf-node.drop, .editor .pf-node.drop-inside { background: #2b3a52; }
+.editor .pf-node.drop-before { border-top-color: var(--accent); }
+.editor .pf-node.drop-after { border-bottom-color: var(--accent); }
+.editor .pf-twisty { display: flex; flex: 0 0 12px; justify-content: center; color: var(--dim); }
+.editor .pf-twisty.open svg { transform: rotate(90deg); }
+.editor .pf-name { overflow: hidden; text-overflow: ellipsis; }
+.editor .pf-rename { flex: 1; min-width: 0; height: 18px; padding: 0 4px; background: var(--field); color: #fff; border: 1px solid var(--accent); border-radius: 2px; outline: none; }
+
+/* Markaz */
+.editor .ui-builder-center { background: var(--bg); }
+.editor .editor-workspace { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.editor .editor-tab-bar { display: flex; flex: 0 0 28px; gap: 1px; background: var(--head); border-bottom: 1px solid var(--line); }
+.editor .editor-tab-bar button { padding: 0 16px; border: 0; border-radius: 0; background: transparent; color: var(--dim); font-size: 11px; font-weight: 600; }
+.editor .editor-tab-bar button.active { background: var(--panel); color: #fff; box-shadow: inset 0 1px 0 var(--accent); }
+.editor .ui-scene-area, .editor .ui-scene-viewport { flex: 1; min-height: 0; overflow: hidden; background: var(--bg); }
+.editor .platform-canvas-editor, .editor .platform-canvas-viewport { background: var(--bg); }
+.editor .platform-canvas-header { flex-basis: 26px; background: var(--panel); border-bottom-color: var(--line); }
+.editor .platform-canvas-title, .editor .platform-canvas-project-name { display: none; }
+.editor .platform-canvas-history { border: 0; }
+.editor .platform-canvas-history button { width: 22px; height: 20px; font-size: 14px; }
+.editor .platform-canvas-controls { gap: 1px; }
+.editor .platform-canvas-controls button { height: 19px; border: 0; border-radius: 2px; background: var(--line-soft); font-size: 11px; }
+
+/* 2D sahna */
+.editor .game-world { position: relative; margin: 0; overflow: visible; touch-action: none; user-select: none; outline: 1px solid var(--line-soft); }
+.editor .game-object { position: absolute; display: block; overflow: visible; cursor: move; }
+.editor .game-shape { display: flex; align-items: center; width: 100%; height: 100%; white-space: nowrap; line-height: 1; font-weight: 700; }
+.editor .game-object.on { z-index: 1; outline: 1.5px solid #ffb13b; outline-offset: 1px; }
+.editor .game-handle { position: absolute; right: -6px; bottom: -6px; width: 10px; height: 10px; background: #fff; border: 2px solid #ffb13b; cursor: nwse-resize; }
+.editor .game-view-frame { position: absolute; left: 0; top: 0; border: 0; outline: 1px solid #ffffff40; pointer-events: none; }
+.editor .game-ui { position: absolute; inset: 0; z-index: 2; color: #fff; }
+.editor .game-ui .ui-renderer { min-height: 0; background: transparent; pointer-events: none; color: #fff; }
+.editor .game-ui .ui-renderer * { pointer-events: auto; }
+
+/* Inspector */
+.editor .ui-inspector-dock { width: 286px; min-width: 250px; background: var(--panel); }
+.editor .ui-inspector-tabs { flex-basis: 28px; min-height: 28px; background: var(--head); border-bottom: 1px solid var(--line); }
+.editor .ui-inspector-tabs button { border: 0; border-radius: 0; background: transparent; color: var(--dim); font-size: 11px; font-weight: 600; }
+.editor .ui-inspector-tabs button.active { background: var(--panel); color: #fff; box-shadow: inset 0 1px 0 var(--accent); }
+.editor .ui-inspector-panel-content > .ui-inspector { padding: 0 10px 20px; background: var(--panel); scrollbar-gutter: auto; }
+.editor .ui-inspector-section { padding: 9px 0; border-top: 1px solid var(--line); }
+.editor .ui-inspector-section:first-child { border-top: 0; }
+.editor .ui-inspector-section h4 { margin: 0 0 8px; color: var(--text); font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.editor .inspector-field { margin-bottom: 7px; }
+.editor .inspector-field label { margin-bottom: 3px; color: var(--dim); font-size: 11px; }
+.editor .ui-inspector input:not([type="color"]):not([type="range"]):not([type="checkbox"]), .editor .ui-inspector select, .editor .ui-inspector textarea {
+  min-width: 0; padding: 3px 6px; min-height: 22px; background: var(--field); color: var(--text); border: 1px solid var(--line-soft); border-radius: 3px; outline: none; font-size: 12px; }
+.editor .ui-inspector input:focus, .editor .ui-inspector select:focus, .editor .ui-inspector textarea:focus { border-color: var(--accent); }
+.editor .ui-inspector button { min-height: 22px; padding: 2px 8px; border-radius: 3px; background: var(--line-soft); border: 1px solid var(--line); font-size: 11px; }
+.editor .inspector-color-control { min-height: 24px; padding: 1px 6px; background: var(--field); border-color: var(--line-soft); border-radius: 3px; }
+
+.editor .pf-object-head { display: flex; align-items: center; gap: 8px; padding: 9px 0 4px; }
+.editor .pf-object-head .pf-icon { color: var(--accent); }
+.editor .pf-object-head input { flex: 1; }
+.editor .pf-note { padding: 0 0 7px 26px; color: var(--dim); font: 11px ui-monospace, Consolas, monospace; user-select: text; }
+.editor .pf-component { margin: 0 -10px; border-top: 1px solid var(--line); }
+.editor .pf-component summary { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; background: var(--head); font-size: 11px; font-weight: 600; list-style: none; cursor: default; user-select: none; }
+.editor .pf-component[open] summary svg { transform: rotate(90deg); }
+.editor .pf-component > div { padding: 6px 10px; }
+.editor .pf-row { display: grid; grid-template-columns: 78px minmax(0, 1fr); align-items: center; gap: 6px; min-height: 26px; }
+.editor .pf-row > span { color: var(--dim); }
+.editor .pf-row > div { display: flex; gap: 6px; align-items: center; }
+.editor .pf-row select, .editor .pf-row > div > input:not([type]) { flex: 1; width: 100%; }
+.editor .pf-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+.editor .pf-row input[type="checkbox"] { margin: 0; accent-color: var(--accent); }
+.editor .pf-row input[type="color"] { width: 100%; height: 22px; padding: 1px; background: var(--field); border: 1px solid var(--line-soft); border-radius: 3px; }
+.editor .pf-number { display: flex; flex: 1; align-items: center; gap: 4px; min-width: 0; }
+.editor .pf-number b { color: var(--dim); font-size: 11px; font-weight: 600; }
+.editor .ui-inspector .pf-number input { width: 100%; }
+
+/* Project (assets) */
+.editor .assets { position: relative; display: flex; flex-direction: column; flex-grow: 0; flex-shrink: 0; min-height: 110px; max-height: 600px; padding: 0; overflow: hidden; background: var(--panel); border-top: 1px solid var(--line); }
+.editor .pf-resize { position: absolute; top: 0; left: 0; right: 0; height: 4px; z-index: 5; cursor: ns-resize; touch-action: none; }
+.editor .pf-resize:hover { background: var(--accent); }
+.editor .pf-assets { display: grid; flex: 1; grid-template-columns: repeat(auto-fill, 84px); grid-auto-rows: 66px; align-content: start; gap: 4px; min-height: 0; padding: 8px; overflow: auto; }
+.editor .pf-assets p { grid-column: 1 / -1; margin: 0; color: var(--dim); }
+.editor .pf-asset { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 0; border-radius: 4px; color: var(--dim); user-select: none; }
+.editor .pf-asset:hover { background: var(--line-soft); }
+.editor .pf-asset span { max-width: 100%; padding: 0 3px; overflow: hidden; color: var(--text); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.editor .pf-error { margin: 6px 8px 0; padding: 4px 8px; background: #4a1f22; color: #ffb4b4; border-radius: 3px; }
+.editor .ui-inspector .ui-panel-heading { display: none; }
+.editor .ui-hierarchy, .editor .ui-inspector { scrollbar-gutter: auto; }

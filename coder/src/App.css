@@ -627,3 +627,48 @@
   font-size: 12px;
   font-family: inherit;
 }
+
+/* ===== VS Code uslubidagi qismlar ===== */
+.side { display: flex; min-height: 0; flex-shrink: 0; }
+.side .explorer { width: 100%; min-width: 0; }
+.editor-area { min-width: 0; min-height: 0; }
+.editor-container { min-height: 0; }
+.bottom-panel { flex-grow: 0; flex-shrink: 0; flex-direction: column; min-height: 0; }
+.bottom-content { flex: 1; min-height: 0; overflow: auto; }
+.split-x { width: 4px; cursor: col-resize; flex-shrink: 0; }
+.split-y { height: 4px; cursor: row-resize; flex-shrink: 0; }
+.split-x:hover, .split-y:hover { background: #4856b8; }
+.terminal-area, .terminal-host { height: 100%; width: 100%; }
+.term-chip { display: inline-flex; align-items: center; margin-right: 4px; border-radius: 4px; }
+.term-chip.on { background: #2c3040; }
+.term-chip button, .term-new { background: transparent; border: 0; color: #c8cbd3; font-size: 11px; cursor: pointer; }
+.term-new option { background: #202229; }
+.problem-list { list-style: none; margin: 0; padding: 0; }
+.problem-list button, .search-results button {
+  display: block; width: 100%; text-align: left; background: transparent; border: 0;
+  color: #c8cbd3; padding: 4px 10px; font-size: 12px; cursor: pointer;
+}
+.problem-list button:hover, .search-results button:hover { background: #262a35; }
+.problem-list small { margin-left: 8px; color: #7c8394; }
+.p-error { color: #f87171; }
+.p-warn { color: #fbbf24; }
+.search-panel { flex-direction: column; flex-shrink: 0; min-height: 0; background: #1c1e24; }
+.search-panel input { margin: 0 10px; padding: 6px 8px; background: #14161b; color: #e6e8ee; border: 1px solid #353a48; border-radius: 4px; }
+.search-panel > small { padding: 4px 10px; color: #7c8394; }
+.search-results { flex: 1; overflow: auto; }
+.search-results button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.search-results b { color: #8b9cff; margin-right: 6px; }
+.search-file { padding: 8px 10px 2px; font-size: 11px; font-weight: 700; color: #aeb3c0; }
+.palette-back { position: fixed; inset: 0; z-index: 900; display: flex; justify-content: center; align-items: flex-start; padding-top: 60px; }
+.palette { width: min(600px, 90vw); background: #202229; border: 1px solid #3c4150; border-radius: 8px; box-shadow: 0 16px 50px #000a; padding: 6px; }
+.palette input { width: 100%; box-sizing: border-box; padding: 8px 10px; background: #14161b; color: #e6e8ee; border: 1px solid #4856b8; border-radius: 4px; outline: none; }
+.palette-list { max-height: 340px; overflow: auto; margin-top: 4px; }
+.palette-list button { display: flex; justify-content: space-between; width: 100%; background: transparent; border: 0; color: #c8cbd3; padding: 6px 10px; font-size: 12px; cursor: pointer; text-align: left; }
+.palette-list button.on, .palette-list button:hover { background: #343a63; }
+.palette-list small { color: #7c8394; }
+.palette-list p { padding: 6px 10px; color: #7c8394; font-size: 12px; }
+.dialog-back { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: #000a; }
+.dialog-box { width: 360px; padding: 18px; background: #1e1e1e; border: 1px solid #444; border-radius: 8px; color: #eee; }
+.dialog-box div { display: flex; gap: 8px; justify-content: flex-end; }
+.bottom-content { padding: 4px 0 0 8px; }
+.term-new { appearance: none; background: #2c3040; border-radius: 4px; padding: 3px 10px; }
