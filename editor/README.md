@@ -1,7 +1,6 @@
-# Tauri + React + Typescript
+# PLATFORM Editor
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+Sahnalar, UI va 2D o'yinlar uchun vizual editor (React + Vite + Tauri).
+Build: repo ildizida `npm run build -- editor`.
 
-## Recommended IDE Setup
-
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+[Asosiy README](../README.md)
